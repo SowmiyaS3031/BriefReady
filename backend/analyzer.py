@@ -87,14 +87,24 @@ def _looks_like_actor(value: str) -> bool:
 def _clean_fact_text(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip(" \t,;:"))
 
-
 def _split_fact_list(value: str) -> list[str]:
-    """Split explicit action lists without splitting ordinary phrases."""
-    chunks = re.split(r"\s*,\s*|\s+and\s+", value.strip())
+    """Split action lists while preserving compound nouns and phrases."""
+    chunks = re.split(
+        r"\s*,\s*|\s+and\s+(?="
+        r"add|track|update|view|check|manage|create|submit|"
+        r"book|mark|show|display|send|delete|edit|upload|download|"
+        r"search|filter|generate|provide|allow|support"
+        r")",
+        value.strip(),
+        flags=re.IGNORECASE,
+    )
+
     return [
         chunk
         for chunk in (
-            _clean_fact_text(re.sub(r"^(?:and|or)\s+", "", chunk, flags=re.IGNORECASE))
+            _clean_fact_text(
+                re.sub(r"^(?:and|or)\s+", "", chunk, flags=re.IGNORECASE)
+            )
             for chunk in chunks
         )
         if chunk
@@ -476,8 +486,15 @@ DOMAIN_DECISIONS: dict[str, tuple[RequirementDefinition, ...]] = {
 DOMAIN_DECISIONS["food_delivery"] = (RequirementDefinition("Browse restaurants", ("browse restaurants", "find restaurants")), RequirementDefinition("View menus", ("view menus", "browse menus", "see menus")), RequirementDefinition("Add food to cart", ("add food to cart", "add food to their cart", "add meals to cart")), RequirementDefinition("Place orders", ("place orders", "place an order", "submit orders")), RequirementDefinition("Food delivery", ("food delivery", "deliver food", "food delivered")), RequirementDefinition("Payment methods", ("payment methods", "razorpay", "credit card", "debit card")), RequirementDefinition("Order tracking", ("order tracking", "track orders", "track an order")))
 DOMAIN_DECISIONS["fitness"] = (RequirementDefinition("Workout tracking", ("workout tracking", "track workouts", "workout tracker")), RequirementDefinition("Progress reports", ("progress reports", "progress report", "progress tracking")))
 
-AMBIGUITIES = (("Visual design style", ("modern", "contemporary", "minimalist", "clean, minimal", "clean", "simple", "vibrant and youthful")), ("Visual design appeal", ("attractive", "beautiful", "visually appealing")), ("Quality expectations", ("professional", "polished", "high-quality", "high quality")), ("Usability expectations", ("user-friendly", "easy to use", "work well on phones", "intuitive")), ("Delivery timeline", ("quickly", "as soon as possible", "urgent", "fast", "ASAP", "ready soon", "before our next campaign", "soon")), ("Scope clarity", ("one-page", "five separate pages", "confirmation message")))
-
+AMBIGUITIES = (
+    ("Visual design style", ("modern", "contemporary", "minimalist", "clean, minimal", "clean", "simple", "vibrant and youthful")),
+    ("Visual design appeal", ("attractive", "beautiful", "visually appealing")),
+    ("Quality expectations", ("professional", "polished", "high-quality", "high quality")),
+    ("Usability expectations", ("user-friendly", "easy to use", "work well on phones", "intuitive")),
+    ("Security expectations", ("secure", "highly secure", "strong security")),
+    ("Delivery timeline", ("quickly", "as soon as possible", "urgent", "fast", "ASAP", "ready soon", "before our next campaign", "soon")),
+    ("Scope clarity", ("one-page", "five separate pages", "confirmation message")),
+)
 
 def _find_deadline_evidence(request: str) -> str | None:
     return _find_phrase(request, ("deadline", "launch date")) or next((m.group(0) for p in (r"\bwithin\s+\d+\s+(?:day|days|week|weeks|month|months)\b", r"\bby\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|\d{1,2}[/-]\d{1,2})\b") for m in re.finditer(p, request, re.I)), None)
@@ -675,13 +692,34 @@ def analyze_request(request: str) -> tuple[list[Requirement], list[str]]:
     _append_signal_gated_missing(requirements, request, r"\blogo\b", ("Style", "Dimensions", "Variants", "Background versions", "Brand references", "Usage rights", "Output format", "Print or digital delivery", "Assets"))
     _append_signal_gated_missing(requirements, request, r"\b(?:analyse|analyze)\b.*\breport\b|\breport with charts\b", ("Dataset access", "Currency", "Time period", "Metric definitions", "Audience", "Report format"))
     _append_signal_gated_missing(requirements, request, r"\bexpense tracker\b", ("Categories", "Currency", "Editing", "Deleting", "Platform"))
+    _append_signal_gated_missing(
+    requirements,
+    request,
+    r"\bpersonal finance\b|\bpersonal budget\b",
+    ("Currency", "Expense categories", "Data backup", "Authentication", "Privacy")
+)
     _append_signal_gated_missing(requirements, request, r"\b(?:make|create|build) an app\b", ("Purpose", "Target users", "Platform", "Core features", "Data"))
     _append_signal_gated_missing(requirements, request, r"\b(?:landing page|RSVP form)\b", ("Content", "Assets", "RSVP fields", "RSVP limits", "Page style", "Hosting", "Domain"))
     _append_signal_gated_missing(requirements, request, r"\b(?:web portal|portfolio website)\b", ("Role permissions", "Schedule format", "Contact-data fields", "Privacy", "Hosting"))
+    _append_signal_gated_missing(
+        requirements,
+        request,
+        r"\bschool attendance\b|\battendance management\b",
+        ("Student records", "Role permissions", "Attendance rules", "Report format", "Parent notifications", "Database")
+    )
+    _append_signal_gated_missing(
+        requirements,
+        request,
+        r"\b(?:salon|beauty salon)\b",
+        ("Service prices", "Appointment duration", "Booking fields", "Confirmation method", "Cancellation rules", "Mobile support")
+    )
+    _append_signal_gated_missing(requirements, request, r"\bcrm\b", ("Role permissions", "Lead stages", "Report filters", "Data import", "Hosting"))
+    _append_signal_gated_missing(
+        requirements,
+        request,
+        r"\b(?:gym|fitness centre|fitness center)\b.*\b(?:class|schedule|book)\b",
+        ("Class capacity", "Booking cancellation", "Membership rules", "Trainer roles", "Notifications")
+    )
+
     _append_explicit_facts(requirements, _extract_explicit_facts(request))
     return requirements, build_clarification_questions(request, requirements)
-
-
-def classify_request(request: str) -> ProjectContext:
-    """Return independent project type and business-domain classifications."""
-    return _context_for(request)
