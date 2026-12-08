@@ -1,0 +1,69 @@
+from fastapi import FastAPI
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from analyzer import Requirement, analyze_request, build_clarification_questions
+from evidence_validator import validate_requirements
+from gemini_service import analyze_with_gemini
+
+
+app = FastAPI(title="BriefReady API")
+
+
+class AnalyzeRequest(BaseModel):
+    """Input payload for the rule-based requirement analyzer."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    request: str
+
+    @field_validator("request")
+    @classmethod
+    def request_must_not_be_empty(cls, value: str) -> str:
+        if not value:
+            raise ValueError("request must not be empty")
+        return value
+
+
+@app.get("/")
+def read_root() -> dict[str, str]:
+    """Return a welcome message and the API's running status."""
+    return {
+        "message": "Welcome to BriefReady!",
+        "status": "running",
+    }
+
+
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    """Return the health status of the API."""
+    return {"status": "healthy"}
+
+
+@app.post("/analyze")
+def analyze_requirements(payload: AnalyzeRequest) -> dict[str, object]:
+    """Analyze a project request with Gemini and a safe rule-based fallback."""
+    gemini_analysis = analyze_with_gemini(payload.request)
+    if gemini_analysis is None:
+        requirements, _ = analyze_request(payload.request)
+        analysis_source = "rule_based_fallback"
+    else:
+        requirements = [
+            Requirement(
+                requirement=item.requirement,
+                status=item.status,
+                evidence=item.evidence,
+            )
+            for item in gemini_analysis.requirements
+        ]
+        analysis_source = "gemini"
+
+    requirements = validate_requirements(payload.request, requirements)
+    clarification_questions = build_clarification_questions(
+        payload.request, requirements
+    )
+    return {
+        "original_request": payload.request,
+        "requirements": [item.as_dict() for item in requirements],
+        "clarification_questions": clarification_questions,
+        "analysis_source": analysis_source,
+    }
