@@ -1338,5 +1338,903 @@
       "PayPal",
       "cash on delivery"
     ]
+  },
+  {
+    "id": "TC-50",
+    "name": "Photography portfolio website",
+    "classification": "historical_manual",
+    "input": "Build a photography portfolio website to showcase a photographer's work and contact details.",
+    "expected_confirmed_evidence": [
+      "photography portfolio website"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online payments",
+      "booking calendar"
+    ]
+  },
+  {
+    "id": "TC-51",
+    "name": "Online tutoring platform",
+    "classification": "historical_manual",
+    "input": "Develop an online tutoring platform where tutors offer lessons and students book sessions.",
+    "expected_confirmed_evidence": [
+      "online tutoring platform"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "AI grading",
+      "automated certificates"
+    ]
+  },
+  {
+    "id": "TC-52",
+    "name": "Pet adoption portal",
+    "classification": "historical_manual",
+    "input": "Create a pet adoption portal for animal shelters to list pets and accept adoption applications.",
+    "expected_confirmed_evidence": [
+      "pet adoption portal"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "veterinary diagnosis",
+      "pet delivery"
+    ]
+  },
+  {
+    "id": "TC-53",
+    "name": "Inventory management system",
+    "classification": "historical_manual",
+    "input": "Build an inventory management system for a retail store to track stock levels.",
+    "expected_confirmed_evidence": [
+      "inventory management system"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "payroll processing",
+      "customer loyalty program"
+    ]
+  },
+  {
+    "id": "TC-54",
+    "name": "Clinic appointment booking",
+    "classification": "historical_manual",
+    "input": "Create a clinic appointment booking system where patients can book visits with doctors.",
+    "expected_confirmed_evidence": [
+      "clinic appointment booking system"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "medical diagnosis",
+      "prescription generation"
+    ]
+  },
+  {
+    "id": "TC-55",
+    "name": "Travel itinerary planner",
+    "classification": "historical_manual",
+    "input": "Build a travel itinerary planner for users to organize destinations and trip activities.",
+    "expected_confirmed_evidence": [
+      "travel itinerary planner"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "flight booking",
+      "hotel payments"
+    ]
+  },
+  {
+    "id": "TC-56",
+    "name": "Food ordering website",
+    "classification": "historical_manual",
+    "input": "Build a food ordering website where customers can browse restaurant menus and place orders.",
+    "expected_confirmed_evidence": [
+      "food ordering website"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "driver tracking",
+      "live delivery tracking"
+    ]
+  },
+  {
+    "id": "TC-57",
+    "name": "Event ticket booking platform",
+    "classification": "historical_manual",
+    "input": "Develop an event ticket booking platform where attendees can browse events and reserve tickets.",
+    "expected_confirmed_evidence": [
+      "event ticket booking platform"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "hotel reservations",
+      "flight tickets"
+    ]
+  },
+  {
+    "id": "TC-58",
+    "name": "Weather dashboard",
+    "classification": "historical_manual",
+    "input": "Create a weather dashboard that displays current conditions and forecasts for selected cities.",
+    "expected_confirmed_evidence": [
+      "weather dashboard"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic irrigation",
+      "weather control"
+    ]
+  },
+  {
+    "id": "TC-59",
+    "name": "Digital library website",
+    "classification": "historical_manual",
+    "input": "Build a digital library website where members can search books and borrow ebooks.",
+    "expected_confirmed_evidence": [
+      "digital library website"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online book store",
+      "book delivery"
+    ]
+  },
+  {
+    "id": "TC-60",
+    "name": "Online grocery delivery platform",
+    "classification": "historical_manual",
+    "input": "Build an online grocery platform where customers can browse products, add items to a cart, and place orders.",
+    "expected_confirmed_evidence": [
+      "online grocery platform"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "live delivery tracking",
+      "subscription plans"
+    ]
+  },
+  {
+    "id": "TC-61",
+    "name": "Employee leave management system",
+    "classification": "historical_manual",
+    "input": "Create an employee leave management system where staff can submit leave requests and managers can approve or reject them.",
+    "expected_confirmed_evidence": [
+      "employee leave management system"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "payroll processing",
+      "biometric attendance"
+    ]
+  },
+  {
+    "id": "TC-62",
+    "name": "Online examination portal",
+    "classification": "historical_manual",
+    "input": "Develop an online examination portal where students can take tests and view their results.",
+    "expected_confirmed_evidence": [
+      "online examination portal"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "AI proctoring",
+      "facial recognition"
+    ]
+  },
+  {
+    "id": "TC-63",
+    "name": "Real estate listing website",
+    "classification": "historical_manual",
+    "input": "Build a real estate listing website where agents can publish properties and buyers can search available listings.",
+    "expected_confirmed_evidence": [
+      "real estate listing website"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online property payments",
+      "virtual reality tours"
+    ]
+  },
+  {
+    "id": "TC-64",
+    "name": "REST API for a bookstore",
+    "classification": "historical_manual",
+    "input": "Create a REST API for a bookstore to manage books, authors, and customer orders.",
+    "expected_confirmed_evidence": [
+      "REST API"
+    ],
+    "expected_missing_themes": [
+      "Authentication",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "payment gateway",
+      "recommendation engine"
+    ]
+  },
+  {
+    "id": "TC-65",
+    "name": "Hospital management system",
+    "classification": "historical_manual",
+    "input": "Develop a hospital management system to manage patient records, doctor schedules, and appointments.",
+    "expected_confirmed_evidence": [
+      "hospital management system"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "AI diagnosis",
+      "insurance claim automation"
+    ]
+  },
+  {
+    "id": "TC-66",
+    "name": "Personal expense tracker",
+    "classification": "historical_manual",
+    "input": "Build a personal expense tracker that allows users to record expenses and view monthly spending summaries.",
+    "expected_confirmed_evidence": [
+      "personal expense tracker"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "bank account integration",
+      "automatic money transfers"
+    ]
+  },
+  {
+    "id": "TC-67",
+    "name": "NGO volunteer management portal",
+    "classification": "historical_manual",
+    "input": "Create an NGO volunteer management portal where volunteers can register and browse available activities.",
+    "expected_confirmed_evidence": [
+      "NGO volunteer management portal"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "donation payment gateway",
+      "volunteer background verification"
+    ]
+  },
+  {
+    "id": "TC-68",
+    "name": "Restaurant table reservation system",
+    "classification": "historical_manual",
+    "input": "Build a restaurant table reservation system where customers can view available tables and reserve a time slot.",
+    "expected_confirmed_evidence": [
+      "restaurant table reservation system"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "food delivery",
+      "online food ordering"
+    ]
+  },
+  {
+    "id": "TC-69",
+    "name": "Company landing page redesign",
+    "classification": "historical_manual",
+    "input": "Redesign the company landing page with a modern layout, clear service information, and a contact section.",
+    "expected_confirmed_evidence": [
+      "a modern layout",
+      "a contact section"
+    ],
+    "expected_missing_themes": [
+      "Target audience",
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "customer login",
+      "e-commerce checkout"
+    ]
+  },
+  {
+    "id": "TC-70",
+    "name": "Fitness tracking mobile app",
+    "classification": "historical_manual",
+    "input": "Develop a fitness tracking mobile app where users can record workouts and monitor daily activity.",
+    "expected_confirmed_evidence": [
+      "fitness tracking mobile app"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "wearable device integration",
+      "AI workout recommendations"
+    ]
+  },
+  {
+    "id": "TC-71",
+    "name": "Online job portal",
+    "classification": "historical_manual",
+    "input": "Build an online job portal where employers can post vacancies and candidates can search and apply for jobs.",
+    "expected_confirmed_evidence": [
+      "online job portal"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "AI resume screening",
+      "video interviews"
+    ]
+  },
+  {
+    "id": "TC-72",
+    "name": "Vehicle service booking system",
+    "classification": "historical_manual",
+    "input": "Create a vehicle service booking system where customers can schedule maintenance appointments at service centers.",
+    "expected_confirmed_evidence": [
+      "vehicle service booking system"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "vehicle insurance",
+      "spare parts delivery"
+    ]
+  },
+  {
+    "id": "TC-73",
+    "name": "Online art gallery",
+    "classification": "historical_manual",
+    "input": "Develop an online art gallery where artists can showcase their artwork and visitors can browse collections.",
+    "expected_confirmed_evidence": [
+      "online art gallery"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "NFT marketplace",
+      "online art payments"
+    ]
+  },
+  {
+    "id": "TC-74",
+    "name": "Customer support ticket system",
+    "classification": "historical_manual",
+    "input": "Build a customer support ticket system where users can submit issues and support agents can manage tickets.",
+    "expected_confirmed_evidence": [
+      "customer support ticket system"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "AI chatbot",
+      "automatic voice support"
+    ]
+  },
+  {
+    "id": "TC-75",
+    "name": "School management mobile app",
+    "classification": "historical_manual",
+    "input": "Create a school management mobile app for parents to view attendance records and school announcements.",
+    "expected_confirmed_evidence": [
+      "school management mobile app"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online fee payments",
+      "live GPS tracking"
+    ]
+  },
+  {
+    "id": "TC-76",
+    "name": "Donation management platform",
+    "classification": "historical_manual",
+    "input": "Develop a donation management platform where nonprofit organizations can record donations and manage donor information.",
+    "expected_confirmed_evidence": [
+      "donation management platform"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "cryptocurrency donations",
+      "automatic tax filing"
+    ]
+  },
+  {
+    "id": "TC-77",
+    "name": "Digital recipe application",
+    "classification": "historical_manual",
+    "input": "Build a digital recipe application where users can browse recipes and save their favorite dishes.",
+    "expected_confirmed_evidence": [
+      "digital recipe application"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic grocery ordering",
+      "nutrition diagnosis"
+    ]
+  },
+  {
+    "id": "TC-78",
+    "name": "Business analytics dashboard",
+    "classification": "historical_manual",
+    "input": "Create a business analytics dashboard that displays sales figures, revenue trends, and monthly performance reports.",
+    "expected_confirmed_evidence": [
+      "business analytics dashboard"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic investment trading",
+      "payroll management"
+    ]
+  },
+  {
+    "id": "TC-79",
+    "name": "Photography booking website",
+    "classification": "historical_manual",
+    "input": "Develop a photography booking website where clients can view photography packages and submit booking enquiries.",
+    "expected_confirmed_evidence": [
+      "photography booking website"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online payment processing",
+      "automatic photo editing"
+    ]
+  },
+  {
+    "id": "TC-80",
+    "name": "Online banking application",
+    "classification": "historical_manual",
+    "input": "Build an online banking application where customers can view account balances and transaction history.",
+    "expected_confirmed_evidence": [
+      "online banking application",
+      "account balances",
+      "transaction history"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic loan approval",
+      "cryptocurrency trading"
+    ]
+  },
+  {
+    "id": "TC-81",
+    "name": "Bus ticket reservation system",
+    "classification": "historical_manual",
+    "input": "Develop a bus ticket reservation system where passengers can search bus routes and reserve seats.",
+    "expected_confirmed_evidence": [
+      "bus ticket reservation system",
+      "search bus routes",
+      "reserve seats"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "flight booking",
+      "hotel reservation"
+    ]
+  },
+  {
+    "id": "TC-82",
+    "name": "Student attendance management",
+    "classification": "historical_manual",
+    "input": "Create a student attendance management system where teachers can mark attendance and view attendance reports.",
+    "expected_confirmed_evidence": [
+      "student attendance management system",
+      "mark attendance",
+      "attendance reports"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online fee payment",
+      "exam evaluation"
+    ]
+  },
+  {
+    "id": "TC-83",
+    "name": "E-commerce admin dashboard",
+    "classification": "historical_manual",
+    "input": "Build an e-commerce admin dashboard where administrators can manage products and view order details.",
+    "expected_confirmed_evidence": [
+      "e-commerce admin dashboard",
+      "manage products",
+      "order details"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic product sourcing",
+      "customer credit scoring"
+    ]
+  },
+  {
+    "id": "TC-84",
+    "name": "Food donation management platform",
+    "classification": "historical_manual",
+    "input": "Develop a food donation management platform where restaurants can list surplus food and volunteers can coordinate donations.",
+    "expected_confirmed_evidence": [
+  "food donation management platform",
+  "coordinate donations"
+],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "food delivery marketplace",
+      "restaurant billing system"
+    ]
+  },
+  {
+    "id": "TC-85",
+    "name": "Healthcare telemedicine application",
+    "classification": "historical_manual",
+    "input": "Create a telemedicine application where patients can book virtual consultations and view their appointment history.",
+    "expected_confirmed_evidence": [
+      "telemedicine application",
+      "book virtual consultations",
+      "appointment history"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automated medical diagnosis",
+      "medicine manufacturing"
+    ]
+  },
+  {
+    "id": "TC-86",
+    "name": "REST API for task management",
+    "classification": "historical_manual",
+    "input": "Build a REST API for task management that allows users to create, update, and delete tasks.",
+    "expected_confirmed_evidence": [
+  "REST API",
+  "for task management",
+  "to create",
+  "delete tasks"
+],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automated employee monitoring",
+      "payment processing"
+    ]
+  },
+  {
+    "id": "TC-87",
+    "name": "Online course learning platform",
+    "classification": "historical_manual",
+    "input": "Develop an online learning platform where students can browse courses, enroll in courses, and track their learning progress.",
+    "expected_confirmed_evidence": [
+      "online learning platform",
+      "browse courses",
+      "enroll in courses",
+      "learning progress"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic certificate verification",
+      "job placement guarantee"
+    ]
+  },
+  {
+    "id": "TC-88",
+    "name": "Hotel room booking system",
+    "classification": "historical_manual",
+    "input": "Create a hotel room availability system where guests can check room availability and submit accommodation enquiries.",
+   "expected_confirmed_evidence": [
+  "hotel room availability system",
+  "check room availability",
+  "submit accommodation enquiries"
+],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "flight ticket booking",
+      "restaurant food delivery"
+    ]
+  },
+  {
+    "id": "TC-89",
+    "name": "Cybersecurity awareness website",
+    "classification": "historical_manual",
+    "input": "Build a cybersecurity awareness website that provides security tips, phishing awareness articles, and password safety guidance.",
+   "expected_confirmed_evidence": [
+  "cybersecurity awareness website"
+],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "password stealing",
+      "unauthorized system access"
+    ]
   }
+,
+  {
+    "id": "TC-90",
+    "name": "Online event management platform",
+    "classification": "historical_manual",
+    "input": "Build an online event management platform where organizers can create events and attendees can view event details.",
+    "expected_confirmed_evidence": [
+      "online event management platform"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic ticket refunds",
+      "celebrity booking"
+    ]
+  },
+  {
+    "id": "TC-91",
+    "name": "Vehicle rental application",
+    "classification": "historical_manual",
+    "input": "Develop a vehicle rental application where customers can browse available vehicles and submit rental requests.",
+    "expected_confirmed_evidence": [
+      "vehicle rental application"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "vehicle manufacturing",
+      "automatic insurance approval"
+    ]
+  },
+  {
+    "id": "TC-92",
+    "name": "Banking expense management dashboard",
+    "classification": "historical_manual",
+    "input": "Create a banking expense management dashboard that displays account expenses and monthly spending summaries.",
+    "expected_confirmed_evidence": [
+      "banking expense management dashboard"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic stock trading",
+      "loan approval"
+    ]
+  },
+  {
+    "id": "TC-93",
+    "name": "E-learning quiz application",
+    "classification": "historical_manual",
+    "input": "Build an e-learning quiz application where students can attempt quizzes and view their scores.",
+    "expected_confirmed_evidence": [
+      "e-learning quiz application"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic degree certification",
+      "job placement"
+    ]
+  },
+  {
+    "id": "TC-94",
+    "name": "Real-time chat application",
+    "classification": "historical_manual",
+    "input": "Develop a real-time chat application where users can send messages and view conversation history.",
+    "expected_confirmed_evidence": [
+      "real-time chat application"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automated voice cloning",
+      "unauthorized message access"
+    ]
+  },
+  {
+    "id": "TC-95",
+    "name": "Library management system",
+    "classification": "historical_manual",
+    "input": "Create a library management system where librarians can manage books and track book borrowing records.",
+    "expected_confirmed_evidence": [
+      "library management system"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online shopping",
+      "hotel booking"
+    ]
+  },
+  {
+    "id": "TC-96",
+    "name": "Gym membership management system",
+    "classification": "historical_manual",
+    "input": "Build a gym membership management system where staff can manage memberships and view member details.",
+    "expected_confirmed_evidence": [
+      "gym membership management system"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "medical diagnosis",
+      "automated loan processing"
+    ]
+  },
+  {
+    "id": "TC-97",
+    "name": "Online fashion store",
+    "classification": "historical_manual",
+    "input": "Develop an online fashion store where customers can browse clothing products and view product details.",
+    "expected_confirmed_evidence": [
+      "online fashion store"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic stock trading",
+      "vehicle rental"
+    ]
+  },
+  {
+    "id": "TC-98",
+    "name": "Appointment scheduling API",
+    "classification": "historical_manual",
+    "input": "Build an appointment scheduling API that allows users to create and manage appointments.",
+    "expected_confirmed_evidence": [
+      "appointment scheduling API"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "payment gateway integration",
+      "automatic medical diagnosis"
+    ]
+  },
+  {
+    "id": "TC-99",
+    "name": "Ambiguous project request",
+    "classification": "historical_manual",
+    "input": "I need something modern and useful for my business.",
+    "expected_confirmed_evidence": [],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "automatic payment processing",
+      "employee monitoring"
+    ]
+  },
+  {
+    "id": "TC-100",
+    "name": "Incomplete website request",
+    "classification": "historical_manual",
+    "input": "I want a website for my business.",
+    "expected_confirmed_evidence": [
+      "website"
+    ],
+    "expected_missing_themes": [
+      "Budget",
+      "Deadline"
+    ],
+    "forbidden_terms": [
+      "online payment processing",
+      "customer tracking"
+    ]
+  }
+
 ]

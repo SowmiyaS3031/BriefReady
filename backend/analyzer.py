@@ -410,7 +410,7 @@ DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
     "education": (r"\b(?:college|school|student|learning platform|learning management|course)\b", r"\blms\b"),
     "finance": (r"\b(?:bank(?:ing)?|finance|financial|transaction|account)\b",),
     "travel": (r"\b(?:travel|tour|destination|hotel|flight|bus booking)\b",),
-    "event_management": (r"\bevent management\b", r"\bcultural fest\b", r"\bticket(?:ing| booking)?\b"),
+    "event_management": (r"\bevent management\b", r"\bcultural fest\b", r"\bevent\s+tickets?\b", r"\bticket booking\b"),
     "real_estate": (r"\b(?:real estate|property management|property listing)\b",),
     "retail": (r"\b(?:jewellery|jewelry|clothing|skincare|retail)\b",),
     "food_delivery": (r"\b(?:food delivery|restaurant delivery)\b",),
