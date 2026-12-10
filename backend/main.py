@@ -5,7 +5,8 @@ from analyzer import Requirement, analyze_request, build_clarification_questions
 from evidence_validator import validate_requirements
 from gemini_service import analyze_with_gemini
 
-
+from analyzer import Requirement, analyze_request, build_clarification_questions, classify_request
+from risk_engine import analyze_project_risks
 app = FastAPI(title="BriefReady API")
 
 
@@ -41,8 +42,10 @@ def health_check() -> dict[str, str]:
 
 @app.post("/analyze")
 def analyze_requirements(payload: AnalyzeRequest) -> dict[str, object]:
-    """Analyze a project request with Gemini and a safe rule-based fallback."""
+    """Analyze requirements and generate project risk intelligence."""
+
     gemini_analysis = analyze_with_gemini(payload.request)
+
     if gemini_analysis is None:
         requirements, _ = analyze_request(payload.request)
         analysis_source = "rule_based_fallback"
@@ -57,13 +60,31 @@ def analyze_requirements(payload: AnalyzeRequest) -> dict[str, object]:
         ]
         analysis_source = "gemini"
 
-    requirements = validate_requirements(payload.request, requirements)
-    clarification_questions = build_clarification_questions(
-        payload.request, requirements
+    # Validate requirements first.
+    requirements = validate_requirements(
+        payload.request,
+        requirements,
     )
+
+    # Generate clarification questions.
+    clarification_questions = build_clarification_questions(
+        payload.request,
+        requirements,
+    )
+
+    # Identify project context.
+    project_context = classify_request(payload.request)
+
+    # Generate risk analysis.
+    risk_analysis = analyze_project_risks(
+        requirements,
+        project_context,
+    )
+
     return {
         "original_request": payload.request,
         "requirements": [item.as_dict() for item in requirements],
         "clarification_questions": clarification_questions,
         "analysis_source": analysis_source,
+        "risk_analysis": risk_analysis,
     }

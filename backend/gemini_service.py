@@ -96,7 +96,7 @@ def analyze_with_gemini(request: str) -> AIAnalysis | None:
     try:
         client = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=10000),
+            http_options=types.HttpOptions(timeout=60000),
         )
         response = client.models.generate_content(
             model=model,
@@ -105,6 +105,7 @@ def analyze_with_gemini(request: str) -> AIAnalysis | None:
                 system_instruction=SYSTEM_INSTRUCTIONS,
                 response_mime_type="application/json",
                 response_schema=AIAnalysis,
+                thinking_config=types.ThinkingConfig(thinking_level="low"),
             ),
         )
         return _as_ai_analysis(getattr(response, "text", None))

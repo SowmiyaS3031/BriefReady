@@ -2,6 +2,19 @@
 
 from dataclasses import dataclass, replace
 import re
+DATE_PATTERN = (
+    r"\b(?:"
+    r"\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
+    r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|"
+    r"Nov(?:ember)?|Dec(?:ember)?)(?:,?\s+\d{4})?"
+    r"|"
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
+    r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|"
+    r"Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:,?\s+\d{4})?"
+    r"|"
+    r"\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?"
+    r")\b"
+)
 
 
 @dataclass(frozen=True)
@@ -38,6 +51,7 @@ class ExtractedFact:
     evidence: str
     scope: str
     status: str = "Confirmed"
+    sentence: str = ""
 
 
 def _find_phrase(request: str, phrases: tuple[str, ...]) -> str | None:
@@ -46,8 +60,6 @@ def _find_phrase(request: str, phrases: tuple[str, ...]) -> str | None:
         if match:
             return match.group(0)
     return None
-
-
 def _matches(request: str, pattern: str) -> bool:
     return re.search(pattern, request, flags=re.IGNORECASE) is not None
 
@@ -74,11 +86,19 @@ def _fact_scope(sentence: str) -> str:
     return "current"
 
 
+
 def _looks_like_actor(value: str) -> bool:
     return bool(re.search(
-        r"\b(?:user|member|customer|student|teacher|participant|patient|doctor|"
-        r"reader|coach(?:es)?|secretary|coordinator|team|admin|employee|volunteer|"
-        r"client|visitor|seller|buyer|driver|agent|staff|owner|manager)s?\b",
+        r"\b(?:"
+        r"user|member|customer|student|teacher|participant|patient|doctor|nurse|"
+        r"reader|coach(?:es)?|secretary|coordinator|team|admin|administrator|"
+        r"employee|volunteer|client|visitor|seller|buyer|driver|agent|staff|"
+        r"owner|manager|developer|programmer|recruiter|supplier|partner|"
+        r"organizer|consultant|technician|accountant|vendor|"
+        r"job seeker|warehouse staff|restaurant owner|delivery partner|"
+        r"project manager|bank staff|"
+        r"delivery agent"
+        r")s?\b",
         value,
         flags=re.IGNORECASE,
     ))
@@ -87,13 +107,16 @@ def _looks_like_actor(value: str) -> bool:
 def _clean_fact_text(value: str) -> str:
     return re.sub(r"\s+", " ", value.strip(" \t,;:"))
 
+
+
 def _split_fact_list(value: str) -> list[str]:
-    """Split action lists while preserving compound nouns and phrases."""
+    """Split explicit lists while preserving compound nouns and phrases."""
     chunks = re.split(
         r"\s*,\s*|\s+and\s+(?="
-        r"add|track|update|view|check|manage|create|submit|"
+        r"add|track|update|view|check|manage|create|assign|archive|submit|"
         r"book|mark|show|display|send|delete|edit|upload|download|"
-        r"search|filter|generate|provide|allow|support"
+        r"search|filter|generate|provide|allow|support|"
+        r"a\s+|an\s+|the\s+"
         r")",
         value.strip(),
         flags=re.IGNORECASE,
@@ -103,21 +126,31 @@ def _split_fact_list(value: str) -> list[str]:
         chunk
         for chunk in (
             _clean_fact_text(
-                re.sub(r"^(?:and|or)\s+", "", chunk, flags=re.IGNORECASE)
+                re.sub(r"^(?:and|or)\s+", "", part, flags=re.IGNORECASE)
             )
-            for chunk in chunks
+            for part in chunks
         )
         if chunk
     ]
 
 
-def _find_page_list_evidence(request: str) -> str | None:
-    match = re.search(
-        r"\b(?:have|include|with)\s+(?P<page_list>[A-Za-z][A-Za-z0-9-]*(?:\s*,\s*[A-Za-z][A-Za-z0-9-]*)*(?:(?:\s*,)?\s+and\s+[A-Za-z][A-Za-z0-9-]*)?)\s+pages?\b",
-        request,
-    )
-    return f"{match.group('page_list')} pages" if match else None
 
+
+def _find_page_list_evidence(request: str) -> str | None:
+    if _context_for(request).project_type == "logo_design":
+        return None
+
+    match = re.search(
+        r"\b(?:have|include|with)\s+"
+        r"(?P<page_list>[^.!?]*\bpages?)\b",
+        request,
+        re.IGNORECASE,
+    )
+
+    return (
+        _clean_fact_text(match.group("page_list"))
+        if match else None
+    )
 
 def _fact(
     category: str,
@@ -129,6 +162,7 @@ def _fact(
 ) -> ExtractedFact:
     clean_value = _clean_fact_text(value)
     clean_evidence = _clean_fact_text(evidence)
+
     return ExtractedFact(
         category=category,
         requirement=requirement,
@@ -136,7 +170,9 @@ def _fact(
         evidence=clean_evidence,
         scope=_fact_scope(sentence),
         status=status,
+        sentence=sentence,
     )
+
 
 
 def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
@@ -151,15 +187,72 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             facts.append(fact)
 
     for sentence in _sentences(request):
-        page_list_match = re.search(
-            r"\b(?:have|include|with)\s+(?P<pages>[A-Z][A-Za-z]*(?:\s*,\s*[A-Z][A-Za-z]*)*(?:(?:\s*,)?\s+and\s+[A-Z][A-Za-z]*)?)\s+pages?\b",
-            sentence,
-        )
-        if page_list_match:
-            for page in _split_fact_list(page_list_match.group("pages")):
-                add(_fact("deliverable", f"Page: {page}", page, page, sentence))
+        page_list_match = None
 
-        # Deliverables follow common request verbs: "Build a ...", "Create ...".
+        if (
+            _context_for(request).project_type != "logo_design"
+            and re.search(r"\bpages?\b", sentence, re.IGNORECASE)
+        ):
+            page_list_match = re.search(
+                r"\b(?:have|include|with)\s+"
+                r"(?P<pages>[^.!?]*\bpages?)\b",
+                sentence,
+                re.IGNORECASE,
+            )
+
+        if page_list_match:
+            page_text = _clean_fact_text(
+                page_list_match.group("pages")
+            )
+
+            add(_fact(
+                "deliverable",
+                f"Website type/pages: {page_text}",
+                page_text,
+                page_text,
+                sentence,
+            ))
+
+            pages = re.split(
+                r"\s*,\s*|\s+\band\s+",
+                page_text,
+                flags=re.IGNORECASE,
+            )
+
+            for page in pages:
+                page = _clean_fact_text(
+                    re.sub(
+                        r"^(?:and|or)\s+",
+                        "",
+                        page,
+                        flags=re.IGNORECASE,
+                    )
+                )
+
+                page = re.sub(
+                    r"\s+pages?$",
+                    "",
+                    page,
+                    flags=re.IGNORECASE,
+                )
+
+                page = re.sub(
+                    r"^(?:a|an|the)\s+",
+                    "",
+                    page,
+                    flags=re.IGNORECASE,
+                )
+
+                if page:
+                    add(_fact(
+                        "deliverable",
+                        f"Page: {page}",
+                        page,
+                        page,
+                        sentence,
+                    ))
+
+        # Deliverables follow common request verbs.
         deliverable_match = re.search(
             r"\b(?:build|create|develop|design|make|need|want)\s+"
             r"(?:(?:a|an|the)\s+)?(?P<deliverable>[^,.]+?)"
@@ -167,10 +260,39 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             sentence,
             flags=re.IGNORECASE,
         )
+
         if deliverable_match:
             evidence = deliverable_match.group("deliverable").strip()
-            value = re.sub(r"^(?:a|an|the)\s+", "", evidence, flags=re.IGNORECASE)
-            add(_fact("deliverable", f"Deliverable: {value}", value, evidence, sentence))
+
+            value = re.sub(
+                r"^(?:a|an|the)\s+",
+                "",
+                evidence,
+                flags=re.IGNORECASE,
+            )
+
+            # Do not treat project completion or urgency as a deliverable.
+            if (
+                not re.match(
+                    r"^(?:with|and|to|using)\b",
+                    evidence,
+                    flags=re.IGNORECASE,
+                )
+                and not _matches(
+                    evidence,
+                    r"^(?:modern|minimalist)\s*$"
+                    r"|\b(?:project|work|task)\s+"
+                    r"(?:completed|finished|delivered|ready)\b"
+                    r"|\b(?:as soon as possible|quickly|urgently|soon)\b",
+                )
+            ):
+                add(_fact(
+                    "deliverable",
+                    f"Deliverable: {value}",
+                    value,
+                    evidence,
+                    sentence,
+                ))
 
         broad_deliverable_match = re.search(
             r"\b(?P<deliverable>(?:[A-Za-z][A-Za-z0-9-]*\s+){0,3}"
@@ -178,12 +300,30 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             sentence,
             flags=re.IGNORECASE,
         )
-        if broad_deliverable_match:
-            evidence = _clean_fact_text(broad_deliverable_match.group("deliverable"))
-            first_word = evidence.casefold().split()[0]
-            if first_word not in {"and", "the", "a", "an", "it", "prepare", "develop", "create", "build", "design"}:
-                add(_fact("deliverable", f"Deliverable: {evidence}", evidence, evidence, sentence))
 
+        if broad_deliverable_match:
+            evidence = _clean_fact_text(
+                broad_deliverable_match.group("deliverable")
+            )
+            first_word = evidence.casefold().split()[0]
+
+            if (
+                first_word not in {
+                    "and", "the", "a", "an", "it",
+                    "prepare", "develop", "create", "build", "design"
+                }
+                and not _matches(
+                    evidence,
+                    r"\b(?:user-friendly|easy-to-use|attractive|beautiful|professional|modern)\b",
+                )
+            ):
+                add(_fact(
+                    "deliverable",
+                    f"Deliverable: {evidence}",
+                    evidence,
+                    evidence,
+                    sentence,
+                ))
         # Context and audience phrases are retained as one exact source phrase.
         context_match = re.search(
             r"\b(?:for|among)\s+(?P<context>(?:(?:a|an|the|my)\s+)?[^,.]+?)"
@@ -192,33 +332,48 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             flags=re.IGNORECASE,
         )
         context_prefix = sentence[: context_match.start()] if context_match else ""
+
         if context_match and not _matches(
-            context_prefix, r"\b(?:able|can|should|must|contact)\b"
+            context_prefix,
+            r"\b(?:able|can|should|must|contact)\b",
         ):
             evidence = context_match.group(0)
             value = context_match.group("context")
-            add(_fact("project_context", f"Context: {_clean_fact_text(value)}", value, evidence, sentence))
+            add(_fact(
+                "project_context",
+                f"Context: {_clean_fact_text(value)}",
+                value,
+                evidence,
+                sentence,
+            ))
 
-        for named_match in re.finditer(
-            r"\b(?:we are|called|named)\s+(?P<context>[^,.]+)",
-            sentence,
-            flags=re.IGNORECASE,
-        ):
-            evidence = named_match.group(0)
-            value = named_match.group("context")
-            add(_fact("project_context", f"Context: {_clean_fact_text(value)}", value, evidence, sentence))
+        if not context_match:
+            for named_match in re.finditer(
+                r"\b(?:we are|called|named)\s+(?P<context>[^,.]+)",
+                sentence,
+                flags=re.IGNORECASE,
+            ):
+                evidence = named_match.group(0)
+                value = named_match.group("context")
+                add(_fact(
+                    "project_context",
+                    f"Context: {_clean_fact_text(value)}",
+                    value,
+                    evidence,
+                    sentence,
+                ))
 
-        # Explicit numeric quantities such as "5 articles" or "five-day forecast".
+        # Explicit numeric quantities.
         for quantity_match in re.finditer(
             r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
             r"(?:-[a-z]+)?\s+(?:articles?|days?|weeks?|months?|pages?|screens?|"
             r"items?|recommendations?|people|users?|products?|events?|hours?|"
-            r"charts?|"
-            r"photos?|files?|roles?|sections?|destinations?|forecast)\b",
+            r"charts?|photos?|files?|roles?|sections?|destinations?|forecast)\b",
             sentence,
             flags=re.IGNORECASE,
         ):
             evidence = quantity_match.group(0)
+
             if re.search(r"\b(?:days?|weeks?|months?)\b", evidence, flags=re.IGNORECASE):
                 prefix = sentence[: quantity_match.start()]
                 if re.search(
@@ -227,44 +382,163 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
                     flags=re.IGNORECASE,
                 ):
                     continue
+
             add(_fact("quantity", f"Quantity: {evidence}", evidence, evidence, sentence))
 
         for date_match in re.finditer(
-            r"\b(?:\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
-            r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|"
-            r"Nov(?:ember)?|Dec(?:ember)?)|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b",
-            sentence,
-            flags=re.IGNORECASE,
-        ):
+    DATE_PATTERN,
+    sentence,
+    flags=re.IGNORECASE,
+):
             evidence = date_match.group(0)
             add(_fact("date", f"Date: {evidence}", evidence, evidence, sentence))
 
-        # Explicit content phrases retain the source wording after "about".
-        content_match = re.search(r"\babout\s+(?P<content>[^,.]+)", sentence, flags=re.IGNORECASE)
-        if content_match:
-            evidence = content_match.group(0)
-            value = content_match.group("content")
-            add(_fact("content", f"Content: {_clean_fact_text(value)}", value, evidence, sentence))
-
-        design_match = re.search(
-            r"(?<!to )\buse\s+(?P<constraint>[^!?]+?)(?=,\s+(?:and\s+)?(?:provide|include|deliver)\b|[!?]|$)",
+        content_match = re.search(
+            r"\babout\s+(?P<content>[^,.]+)",
             sentence,
             flags=re.IGNORECASE,
         )
-        if design_match:
-            evidence = _clean_fact_text(design_match.group("constraint"))
-            is_subjective = _matches(
+        if content_match:
+            evidence = content_match.group(0)
+            value = content_match.group("content")
+            add(_fact(
+                "content",
+                f"Content: {_clean_fact_text(value)}",
+                value,
                 evidence,
-                r"\b(?:vibrant|youthful|modern|clean|simple|minimal)\b",
-            )
+                sentence,
+            ))
+
+        # Explicit layout and visual presentation requirements.
+        layout_match = re.search(
+            r"\b(?P<layout>"
+            r"(?:a\s+)?(?:modern|clean|simple|minimal|minimalist|"
+            r"professional|responsive|elegant)\s+layout"
+            r")\b",
+            sentence,
+            flags=re.IGNORECASE,
+        )
+
+        
+
+        if layout_match:
+            evidence = _clean_fact_text(layout_match.group("layout"))
+
             add(_fact(
                 "design_constraint",
                 f"Design constraint: {evidence}",
                 evidence,
                 evidence,
                 sentence,
-                status="Unclear" if is_subjective else "Confirmed",
+                status="Confirmed",
             ))
+
+        design_match = re.search(
+            r"(?<!to )\b(?:use|with)\s+(?P<constraint>[^!?]+?)(?=,\s+(?:and\s+)?(?:provide|include|deliver)\b|[!?]|$)",
+            sentence,
+            flags=re.IGNORECASE,
+        )
+
+        if design_match:
+            evidence = _clean_fact_text(design_match.group("constraint"))
+
+            colour_match = re.search(
+                r"\b(?P<palette>[\w-]+(?:\s+and\s+[\w-]+)?\s+"
+                r"(?:colour|color)\s+theme)\b",
+                evidence,
+                flags=re.IGNORECASE,
+            )
+
+            if colour_match:
+                colour_evidence = _clean_fact_text(
+                    colour_match.group("palette")
+                )
+
+                add(_fact(
+                    "design_constraint",
+                    "Colour theme",
+                    colour_evidence,
+                    colour_evidence,
+                    sentence,
+                    status="Confirmed",
+                ))
+            else:
+                is_subjective = _matches(
+                    evidence,
+                    r"\b(?:vibrant|youthful|modern|clean|simple|minimal)\b",
+                )
+
+                add(_fact(
+                    "design_constraint",
+                    f"Design constraint: {evidence}",
+                    evidence,
+                    evidence,
+                    sentence,
+                    status="Unclear" if is_subjective else "Confirmed",
+                ))
+        available_content_match = re.search(
+            r"\b(?P<assets>"
+            r"(?:product\s+)?(?:photos?|images?)"
+            r"(?:\s+and\s+(?:product\s+)?(?:descriptions?|content))?"
+            r"|descriptions?"
+            r")\s+(?:are|is)\s+available\b",
+            sentence,
+            flags=re.IGNORECASE,
+        )
+
+        if available_content_match:
+            evidence = _clean_fact_text(
+                available_content_match.group("assets")
+                + " are available"
+            )
+            add(_fact(
+                "content",
+                "Content: Available product photos and descriptions",
+                available_content_match.group("assets"),
+                evidence,
+                sentence,
+            ))
+        
+        is_content_provision_statement = bool(
+            re.search(
+                r"\b(?:client|customer|user|owner)\s+"
+                r"(?:will|shall|can)\s+"
+                r"(?:provide|supply|send)\s+"
+                r".*\b(?:text|content|images?|photos?|assets?)\b",
+                sentence,
+                flags=re.IGNORECASE,
+            )
+        )
+
+        if is_content_provision_statement:
+            add(_fact(
+                "content",
+                "Content: Client-provided text and images",
+                "Client-provided text and images",
+                sentence,
+                sentence,
+            ))
+        # Extract explicitly requested file formats.
+        file_format_match = re.search(
+            r"\b(?:final\s+)?files?\s+(?:in|as)\s+"
+            r"(?P<formats>(?:PDF|PNG|JPG|JPEG|SVG)"
+            r"(?:\s*(?:,|and)\s*(?:PDF|PNG|JPG|JPEG|SVG))*)",
+            sentence,
+            flags=re.IGNORECASE,
+        )
+
+        if file_format_match:
+            format_evidence = _clean_fact_text(
+                file_format_match.group("formats")
+            )
+            add(_fact(
+                "deliverable",
+                f"File formats: {format_evidence}",
+                format_evidence,
+                format_evidence,
+                sentence,
+                status="Confirmed",
+            ))   
 
         # Action lists are the main source of individual features and workflows.
         action_match = re.search(
@@ -275,15 +549,72 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             sentence,
             flags=re.IGNORECASE,
         )
-        if action_match:
+        actions = ""
+        action_parts = []
+
+        if action_match and not is_content_provision_statement:
             actions = action_match.group("actions")
-            for action in _split_fact_list(actions):
+            action_parts = _split_fact_list(actions)
+
+        if (
+                action_match
+                and not is_content_provision_statement
+                and _context_for(request).project_type == "logo_design"
+            ):
+                symbol_match = re.search(
+                    r"\binclude\s+.+?\bsymbol\b",
+                    actions,
+                    flags=re.IGNORECASE,
+                )
+
+                social_match = re.search(
+                    r"\bbe\s+suitable\s+for\s+social\s+media\b",
+                    actions,
+                    flags=re.IGNORECASE,
+                )
+
+                packaging_match = re.search(
+                    r"\bproduct\s+packaging\b",
+                    actions,
+                    flags=re.IGNORECASE,
+                )
+
+                action_parts = [
+                    match.group(0)
+                    for match in (
+                        symbol_match,
+                        social_match,
+                        packaging_match,
+                    )
+                    if match
+                ]
+
+        for action in action_parts:
+
                 if re.match(r"^five separate pages\s*:", action, flags=re.IGNORECASE):
-                    scope_match = re.match(r"(?P<scope>five separate pages)\s*:\s*(?P<page>.+)$", action, flags=re.IGNORECASE)
+                    scope_match = re.match(
+                        r"(?P<scope>five separate pages)\s*:\s*(?P<page>.+)$",
+                        action,
+                        flags=re.IGNORECASE,
+                    )
                     if scope_match:
-                        add(_fact("scope", "Scope conflict: five separate pages", scope_match.group("scope"), scope_match.group("scope"), sentence, status="Unclear"))
-                        add(_fact("feature", f"Feature: {scope_match.group('page')}", scope_match.group("page"), scope_match.group("page"), sentence))
+                        add(_fact(
+                            "scope",
+                            "Scope conflict: five separate pages",
+                            scope_match.group("scope"),
+                            scope_match.group("scope"),
+                            sentence,
+                            status="Unclear",
+                        ))
+                        add(_fact(
+                            "feature",
+                            f"Feature: {scope_match.group('page')}",
+                            scope_match.group("page"),
+                            scope_match.group("page"),
+                            sentence,
+                        ))
                     continue
+
                 nested_action = re.search(
                     r"\b(?:should be able to|must be able to|can|could)\s+(.+)$",
                     action,
@@ -291,47 +622,107 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
                 )
                 if nested_action:
                     action = _clean_fact_text(nested_action.group(1))
+
                 if (
                     page_list_match
-                    and (re.match(r"^(?:have|include|with)\s+", action, flags=re.IGNORECASE)
-                         or action.casefold() in page_list_match.group("pages").casefold()
-                         or re.search(r"\bpages?\b", action, flags=re.IGNORECASE))
+                    and (
+                        re.match(r"^(?:have|include|with)\s+", action, flags=re.IGNORECASE)
+                        or action.casefold() in page_list_match.group("pages").casefold()
+                        or re.search(r"\bpages?\b", action, flags=re.IGNORECASE)
+                    )
                 ):
                     continue
+
                 if re.search(r"\bmobile[- ]friendly\b", action, flags=re.IGNORECASE):
                     continue
+
                 action_keyword = action_match.group(0).strip().lower()
-                allows_single_word = action_keyword.startswith(("include", "includes", "using", "should", "must", "with", "to", "add", "use", "show", "view", "identify", "analyse", "analyze", "prepare", "provide", "supply"))
-                if (len(action.split()) < 2 and not allows_single_word) or action.casefold() in {"be able", "be completed"}:
+                allows_single_word = action_keyword.startswith((
+                    "include", "includes", "using", "should", "must", "with",
+                    "to", "add", "use", "show", "view", "identify", "analyse",
+                    "analyze", "prepare", "provide", "supply",
+                ))
+
+                if (
+                    len(action.split()) < 2 and not allows_single_word
+                ) or action.casefold() in {"be able", "be completed"}:
                     continue
-                if re.match(r"^(?:able|completed|ready|delivered)\b", action, flags=re.IGNORECASE):
+
+                if re.match(
+                    r"^(?:able|completed|ready|delivered)\b",
+                    action,
+                    flags=re.IGNORECASE,
+                ):
                     continue
+
                 if re.match(r"^includes?\b", action, flags=re.IGNORECASE) and (
-                    re.search(r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b", action, flags=re.IGNORECASE)
+                    re.search(
+                        r"\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b",
+                        action,
+                        flags=re.IGNORECASE,
+                    )
                     or re.search(r"\babout\b", action, flags=re.IGNORECASE)
                 ):
                     continue
-                category = "technology" if action_match.group(0).strip().lower().startswith("using") else "feature"
-                is_unclear = _matches(
+                # Ignore design preferences and delivery urgency as features.
+                if _matches(
                     action,
-                    r"\b(?:easy to use|work well|ready soon|clean|minimal|vibrant|youthful|professional|simple|one-page|five separate pages)\b",
+                    r"^(?:use\s+)?(?:[\w-]+\s+and\s+)?"
+                    r"(?:brown|beige|cream|black|white|gold|silver|lavender)"
+                    r"(?:\s+and\s+(?:brown|beige|cream|black|white|gold|silver|lavender))*"
+                    r"\s+colou?rs?$",
+                ):
+                    continue
+                if _matches(
+                    action,
+                    r"^(?:(?:be|a|an|the)\s+)?(?:clean|modern|mobile[- ]friendly|"
+                    r"easy to use|user-friendly|intuitive|simple|minimal|elegant)\b"
+                    r"|^(?:an?\s+)?(?:clean|modern|elegant|minimal|simple)\s+design\b"
+                    r"|\b(?:gold|silver|cream|beige|black|white|lavender)\s+"
+                    r"(?:and\s+)?(?:gold|silver|cream|beige|black|white|lavender)?"
+                    r"\s*(?:colou?r\s+)?theme\b"
+                    r"|\bcolou?r\s+theme\b"
+                    r"|\b(?:look|appear|feel)\s+(?:very\s+)?"
+                    r"(?:attractive|modern|professional|beautiful|appealing)\b"
+                    r"|\b(?:be\s+)?(?:completed|delivered|ready)\s+(?:quickly|soon)\b",
+                ):
+                    continue
+                category = (
+                    "technology"
+                    if action_match.group(0).strip().lower().startswith("using")
+                    else "feature"
+                )
+
+                explicit_mobile_support = _matches(
+                    action,
+                    r"\bwork well on (?:mobile phones|mobile devices|phones)\b",
+                )
+
+                is_unclear = (
+                    _matches(
+                        action,
+                        r"\b(?:easy to use|work well|ready soon|clean|minimal|vibrant|youthful|professional|simple|one-page|five separate pages)\b",
+                    )
+                    and not explicit_mobile_support
                 ) or _matches(action, r"\bby\s+\d{1,2}\s+[A-Za-z]+\b")
+
                 add(_fact(
                     category,
-                    f"{category.title()}: {action}",
+                    f"Feature: {action}",
                     action,
                     action,
                     sentence,
                     status="Unclear" if is_unclear else "Confirmed",
                 ))
-
-            if action_match.group(0).strip().lower().startswith("supply"):
+        if action_match and action_match.group(0).strip().lower().startswith("supply"):
                 supply_evidence = _clean_fact_text(action_match.group(0))
                 add(_fact("content", f"Content: {actions}", actions, supply_evidence, sentence))
-
-            if re.match(r"^(?:analyse|analyze|identify|prepare|provide)\b", sentence, flags=re.IGNORECASE):
+        if re.match(
+                r"^(?:analyse|analyze|identify|prepare|provide)\b",
+                sentence,
+                flags=re.IGNORECASE,
+            ):
                 add(_fact("workflow", f"Workflow: {sentence}", sentence, sentence, sentence))
-
         for workflow_match in re.finditer(
             r"\b(?P<actor>[A-Za-z][A-Za-z -]{0,35}?)\s+"
             r"(?P<modal>should be able to|must be able to|should|can|could|must|will)\s+"
@@ -339,14 +730,33 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             sentence,
             flags=re.IGNORECASE,
         ):
+            if is_content_provision_statement:
+                break
+
             actor = _clean_fact_text(workflow_match.group("actor"))
             actor = re.sub(r"^(?:and|or)\s+", "", actor, flags=re.IGNORECASE)
+
             if re.search(r"\bwhere\b", actor, flags=re.IGNORECASE):
-                actor = re.split(r"\bwhere\b", actor, maxsplit=1, flags=re.IGNORECASE)[-1].strip()
+                actor = re.split(
+                    r"\bwhere\b",
+                    actor,
+                    maxsplit=1,
+                    flags=re.IGNORECASE,
+                )[-1].strip()
+
             if actor.casefold().startswith(("it", "this", "that", "where")):
                 actor = re.sub(r"^where\s+", "", actor, flags=re.IGNORECASE)
+
             evidence = _clean_fact_text(workflow_match.group(0))
-            if actor and _looks_like_actor(actor) and actor.casefold() not in {"it", "this", "that", "we", "launch", "the launch", "portal", "the portal", "website", "the website"}:
+
+            if (
+                actor
+                and _looks_like_actor(actor)
+                and actor.casefold() not in {
+                    "it", "this", "that", "we", "launch", "the launch",
+                    "portal", "the portal", "website", "the website",
+                }
+            ):
                 add(_fact("role", f"Role: {actor}", actor, actor, sentence))
                 add(_fact("workflow", f"Workflow: {evidence}", evidence, evidence, sentence))
 
@@ -355,38 +765,328 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             sentence,
             flags=re.IGNORECASE,
         )
-        if role_match:
+
+        if role_match and not is_content_provision_statement:
             role = _clean_fact_text(role_match.group("role"))
-            if _looks_like_actor(role) and role.casefold() not in {"it", "this", "that", "there", "launch", "the launch", "website", "the website"}:
+            if (
+                _looks_like_actor(role)
+                and role.casefold() not in {
+                    "it", "this", "that", "there", "launch", "the launch",
+                    "website", "the website",
+                }
+            ):
                 add(_fact("role", f"Role: {role}", role, role, sentence))
 
         # Explicit exclusions are recorded internally but never become current confirmed facts.
-        exclusion_match = re.search(r"\b(?:no|without|do not use|don't use)\s+(?P<excluded>[^.!?]+)", sentence, flags=re.IGNORECASE)
+        exclusion_match = re.search(
+            r"\b(?:no|without|do not use|don't use)\s+(?P<excluded>[^.!?]+)",
+            sentence,
+            flags=re.IGNORECASE,
+        )
         if exclusion_match:
             for excluded in _split_fact_list(exclusion_match.group("excluded")):
                 add(_fact("exclusion", f"Excluded: {excluded}", excluded, excluded, sentence))
 
-    date_facts = [index for index, fact in enumerate(facts) if fact.category == "date"]
+    # Multiple explicit dates are treated as ambiguous.
+    date_facts = [
+        index for index, fact in enumerate(facts)
+        if fact.category == "date"
+    ]
     if len(date_facts) > 1:
-        facts = [replace(fact, status="Unclear") if fact.category == "date" else fact for fact in facts]
+        facts = [
+            replace(fact, status="Unclear") if fact.category == "date" else fact
+            for fact in facts
+        ]
+
     return facts
 
 
-def _append_explicit_facts(requirements: list[Requirement], facts: list[ExtractedFact]) -> None:
-    existing_evidence = {item.evidence.casefold() for item in requirements if item.evidence}
-    existing_names = {item.requirement.casefold() for item in requirements}
+def _append_explicit_facts(
+    requirements: list[Requirement],
+    facts: list[ExtractedFact],
+) -> None:
+    existing_evidence = {
+        item.evidence.casefold()
+        for item in requirements
+        if item.evidence
+    }
+    existing_names = {
+        item.requirement.casefold()
+        for item in requirements
+    }
+
+    feature_target = (
+        "Core functionality"
+        if "core functionality" in existing_names
+        else "Core features"
+    )
+
+    mapped_facts: dict[str, list[ExtractedFact]] = {}
+
+    
     for fact in facts:
+        if fact.scope != "current":
+            continue
+
+        target = None
+        evidence = fact.evidence.strip()
+
+                # Map explicit graphic design facts to dedicated requirements.
+        if (
+            fact.category == "design_constraint"
+            and "dimensions" in existing_names
+            and re.search(
+                r"\b(?:A[0-6]|dimensions?|size|sized)\b",
+                evidence,
+                re.IGNORECASE,
+            )
+        ):
+            target = "Dimensions"
+
+        elif (
+            fact.category == "deliverable"
+            and "file formats" in existing_names
+            and re.search(
+                r"\b(?:PDF|PNG|JPG|JPEG|SVG)\b",
+                evidence,
+                re.IGNORECASE,
+            )
+        ):
+            target = "File formats"
+
+        elif (
+            "output format" in existing_names
+            and (
+                re.search(
+                    r"\b(?:PDF|PNG|JPG|JPEG|SVG)\b",
+                    evidence,
+                    re.IGNORECASE,
+                )
+                or re.search(
+                    r"\bdeliver(?:ed|ing)?\s+(?:it\s+)?as\s+(?:a\s+)?"
+                    r"(?:PDF|PNG|JPG|JPEG|SVG)\b",
+                    evidence,
+                    re.IGNORECASE,
+                )
+            )
+        ):
+            target = "Output format"
+
+        elif (
+            "print or digital delivery" in existing_names
+            and re.search(
+                r"\b(?:print|printed|digital)\b",
+                evidence,
+                re.IGNORECASE,
+            )
+        ):
+            target = "Print or digital delivery"
+
+        # Map explicit functional actions to Core features.
+        elif fact.category == "feature":
+            if re.search(
+                r"\b(?:appointment confirmations?|confirm appointments?)\b",
+                evidence,
+                re.IGNORECASE,
+            ):
+                target = "Appointment confirmation"
+
+            elif re.search(
+                r"\b(?:manage|view|update|set)\s+(?:their\s+)?schedules?\b",
+                evidence,
+                re.IGNORECASE,
+            ):
+                target = "Doctor schedules"
+
+            elif re.search(
+                r"\bwork\s+(?:well\s+)?on\s+(?:mobile phones|mobile devices|phones)\b"
+                r"|\bwork\s+on\s+mobile phones and desktops\b",
+                evidence,
+                re.IGNORECASE,
+            ):
+                if "responsive behavior" in existing_names:
+                    target = "Responsive behavior"
+
+            elif re.search(
+                r"^\s*(?:build|create|develop|design|make)\s+"
+                r"(?:an?\s+)?(?:online\s+)?(?:[\w-]+\s+)*website\b"
+                r"|\blaunch\s+the\s+website\s+within\b",
+                evidence,
+                re.IGNORECASE,
+            ):
+                pass
+
+            else:
+                target = feature_target
+        # Map content and supplied assets.
+        elif fact.category == "content":
+            if "assets" in existing_names and re.search(
+                r"\b(?:photos?|images?|assets?)\b",
+                evidence,
+                re.IGNORECASE,
+            ):
+                target = "Assets"
+            else:
+                target = "Content"
+
+        # Preserve the complete explicit page list.
+        elif (
+            fact.category == "deliverable"
+            and fact.requirement.startswith("Website type/pages:")
+        ):
+            target = "Website type/pages"
+
+        # Preserve explicit responsive requirements.
+        elif (
+            fact.category == "deliverable"
+            and re.search(
+                r"\bmobile[- ]responsive\b|\bresponsive\b",
+                evidence,
+                re.IGNORECASE,
+            )
+        ):
+            target = "Responsive behavior"
+
+        # Map explicit project context to Business type.
+        if fact.category == "project_context":
+            generic_business = re.search(
+                r"\b(?:my|your|our|the|a|an)\s+(?:new\s+)?business\b",
+                evidence,
+                re.IGNORECASE,
+            )
+
+            if "business type" in existing_names and not generic_business:
+                mapped_facts.setdefault("Business type", []).append(fact)
+
+        # Preserve individual page names.
+        if fact.category == "deliverable" and fact.requirement.startswith("Page:"):
+            if "website type/pages" in existing_names:
+                mapped_facts.setdefault("Website type/pages", []).append(fact)
+
+        if target:
+            mapped_facts.setdefault(target, [])
+            if fact not in mapped_facts[target]:
+                mapped_facts[target].append(fact)
+
+    for name, fact_list in mapped_facts.items():
+        selected_facts = fact_list
+
+        # Prefer actual functional features over generic website-building statements.
+        if name.casefold() in {"core features", "core functionality"}:
+            meaningful_facts = [
+                fact
+                for fact in fact_list
+                if not re.search(
+                    r"^\s*(?:build|create|develop|design|make)\s+"
+                    r"(?:an?\s+)?(?:online\s+)?(?:[\w-]+\s+)*website\b",
+                    fact.evidence,
+                    re.IGNORECASE,
+                )
+            ]
+
+            if meaningful_facts:
+                selected_facts = meaningful_facts
+
+        # Preserve evidence from every sentence, in its original order.
+        sentence_groups = {}
+
+        for fact in selected_facts:
+            sentence_groups.setdefault(fact.sentence, []).append(fact)
+
+        evidence_parts = []
+
+        for source_sentence, sentence_facts in sentence_groups.items():
+            positions = []
+
+            for fact in sentence_facts:
+                match = re.search(
+                    re.escape(fact.evidence),
+                    source_sentence,
+                    re.IGNORECASE,
+                )
+
+                if match:
+                    positions.append((match.start(), match.end()))
+
+            if positions:
+                start = min(position[0] for position in positions)
+                end = max(position[1] for position in positions)
+                evidence_parts.append(source_sentence[start:end])
+            else:
+                evidence_parts.extend(
+                    fact.evidence for fact in sentence_facts
+                )
+
+        
+        if len(evidence_parts) > 1:
+            original_evidence = " ".join(sentence_groups.keys())
+        else:
+            original_evidence = "".join(evidence_parts)
+
+        if name == "Responsive behavior":
+            original_evidence = re.sub(
+                r"^it\s+",
+                "",
+                original_evidence,
+                flags=re.IGNORECASE,
+            )
+
+        aggregate_status = (
+            "Confirmed"
+            if any(fact.status == "Confirmed" for fact in fact_list)
+            else "Unclear"
+        )
+
+        position = next(
+            (
+                i
+                for i, item in enumerate(requirements)
+                if item.requirement.casefold() == name.casefold()
+            ),
+            None,
+        )
+
+        if position is not None:
+            requirements[position] = Requirement(
+                name,
+                aggregate_status,
+                original_evidence,
+            )
+
+
+    for fact in facts:
+        if fact.scope != "current":
+            continue
+
         if (
             fact.category == "workflow"
-            and re.search(r"\bshould be able to\b", fact.evidence, flags=re.IGNORECASE)
-            and not re.search(r"\b(?:then|after|before|when|status|assign)\b", fact.evidence, flags=re.IGNORECASE)
+            and re.search(
+                r"\bshould be able to\b",
+                fact.evidence,
+                flags=re.IGNORECASE,
+            )
+            and not re.search(
+                r"\b(?:then|after|before|when|status|assign)\b",
+                fact.evidence,
+                flags=re.IGNORECASE,
+            )
         ):
             continue
-        if fact.scope != "current" or fact.evidence.casefold() in existing_evidence:
+
+        if fact.evidence.casefold() in existing_evidence:
             continue
+
         if fact.requirement.casefold() in existing_names:
             continue
-        requirements.append(Requirement(fact.requirement, fact.status, fact.evidence))
+
+        requirements.append(
+            Requirement(
+                fact.requirement,
+                fact.status,
+                fact.evidence,
+            )
+        )
+
         existing_evidence.add(fact.evidence.casefold())
         existing_names.add(fact.requirement.casefold())
 
@@ -443,7 +1143,9 @@ def _detect_domain(request: str, project_type: str) -> str | None:
         if any(_matches(request, pattern) for pattern in patterns):
             return domain
     return None
-
+def classify_request(request: str) -> ProjectContext:
+    """Classify project type and domain independently."""
+    return _context_for(request)
 
 def _context_for(request: str) -> ProjectContext:
     scoped_request = _current_scope(request)
@@ -464,18 +1166,354 @@ COMMON_REQUIREMENTS = (
 )
 
 TYPE_DECISIONS: dict[str, tuple[RequirementDefinition, ...]] = {
-    "website": (RequirementDefinition("Website or online store", ("website", "web site", "webpage")), RequirementDefinition("Website type/pages", ("homepage", "home page", "pages", "landing page")), RequirementDefinition("Core features", ("features", "functionality", "contact form")), RequirementDefinition("Responsive behavior", ("responsive", "mobile-friendly", "mobile friendly")), RequirementDefinition("Hosting/domain", ("hosting", "domain"))),
-    "ecommerce": (RequirementDefinition("Website or online store", ("e-commerce website", "online shopping website", "shopping website", "e-commerce", "ecommerce", "online store", "booking platform")), RequirementDefinition("Browse products", ("browse products", "view products", "shop products")), RequirementDefinition("Add items to cart", ("add items to their cart", "add items to cart", "add products to cart")), RequirementDefinition("Checkout", ("checkout", "check out")), RequirementDefinition("Place orders", ("place orders", "place an order", "submit orders")), RequirementDefinition("Payment methods", ("payment methods", "razorpay", "cash on delivery", "cod", "credit card", "debit card", "paypal")), RequirementDefinition("Product variants", ("product variants", "sizes", "colors", "colours")), RequirementDefinition("Delivery", ("delivery", "shipping", "shipping options")), RequirementDefinition("Order tracking", ("order tracking", "track orders", "track an order"))),
-    "mobile_app": (RequirementDefinition("Mobile app", ("mobile app", "ios app", "android app", "mobile application")), RequirementDefinition("Platform", ("ios", "android"))),
-    "ui_ux_design": (RequirementDefinition("UI/UX design", ("mobile app UI", "website UI", "app UI", "ui/ux", "ux design", "ui design", "dashboard UI", "dashboard design", "user interface", "interface design", "wireframe", "wireframes")), RequirementDefinition("Screens/pages", ("screens", "pages", "dashboard")), RequirementDefinition("User registration screen", ("user registration screen", "user registration", "registration screen")), RequirementDefinition("User flows", ("user flow", "user flows", "journey")), RequirementDefinition("Platform", ("web", "mobile", "ios", "android")), RequirementDefinition("Design deliverables", ("wireframes", "prototype", "design system", "mockups"))),
-    "logo_design": (RequirementDefinition("Design project", ("visual identity", "branding", "graphic design", "branding project", "design project"), False), RequirementDefinition("Logo design", ("logo",), False), RequirementDefinition("Brand identity", ("brand identity", "brand guidelines", "brand mark")), RequirementDefinition("File formats", ("file formats", "svg", "png", "jpg", "pdf")), RequirementDefinition("Usage requirements", ("usage", "where it will be used", "use cases"))),
-    "graphic_design": (RequirementDefinition("Design project", ("graphic design", "poster", "flyer")), RequirementDefinition("Deliverable", ("poster", "flyer", "banner")), RequirementDefinition("File formats", ("file formats", "svg", "png", "jpg", "pdf"))),
-    "content_writing": (RequirementDefinition("Content project", ("content project", "content strategy", "copywriting", "website content"), False), RequirementDefinition("Content type", ("website content", "blog", "blog post", "article", "copy")), RequirementDefinition("Topic", ("topic", "subject")), RequirementDefinition("Tone", ("tone", "voice")), RequirementDefinition("Word count", ("word count", "words", "length")), RequirementDefinition("Language", ("language", "english", "spanish", "french"))),
-    "software_application": (RequirementDefinition("Software project", ("software development", "software", "saas"), False), RequirementDefinition("Application type", ("software", "saas", "web application", "application", "system")), RequirementDefinition("Core functionality", ("functionality", "features", "workflow", "manage", "booking", "tracking")), RequirementDefinition("Technology constraints", ("python", "java", "spring boot", "javascript", "typescript", "react", "node", "android", "ios")), RequirementDefinition("User roles", ("admin", "administrator", "user roles", "patients", "doctors", "students", "teachers", "restaurant", "delivery-agent", "delivery agent", "employees")), RequirementDefinition("Integrations", ("integration", "integrations", "api", "razorpay", "payment gateway", "weather data"))),
+    "website": (
+        RequirementDefinition(
+            "Website or online store",
+            ("website", "web site", "webpage"),
+        ),
+        
+        RequirementDefinition(
+            "Business type",
+            (
+                "business type",
+                "type of business",
+                "business category",
+                "industry",
+                "industry type",
+                "photographer",
+                "photography",
+                "freelance photographer",
+            ),
+        ),
+        RequirementDefinition(
+            "Website type/pages",
+            ("homepage", "home page", "pages", "landing page"),
+        ),
+        RequirementDefinition(
+    "Core features",
+    (
+        "features",
+        "functionality",
+        "contact form",
+        "contact section",
+        "image gallery",
+        "service information",
+        "service details",
+        "services",
+    ),
+),
+        RequirementDefinition(
+            "Responsive behavior",
+            ("responsive", "mobile-friendly", "mobile friendly"),
+        ),
+        RequirementDefinition("Hosting/domain", ("hosting", "domain")),
+        RequirementDefinition(
+            "Content",
+            ("content", "website content", "text content"),
+        ),
+    ),
+
+    "ecommerce": (
+        RequirementDefinition(
+            "Website or online store",
+            (
+                "e-commerce website",
+                "online shopping website",
+                "shopping website",
+                "e-commerce",
+                "ecommerce",
+                "online store",
+                "booking platform",
+            ),
+        ),
+                RequirementDefinition("Hosting/domain", ("hosting", "domain")),
+        RequirementDefinition(
+            "Content",
+            ("content", "website content", "text content"),
+        ),
+                RequirementDefinition(
+            "Browse products",
+            (
+                "browse products",
+                "view products",
+                "shop products",
+                 "product listings",
+                "product catalogue",
+                "product catalog",
+            ),
+        ),
+        RequirementDefinition(
+            "Add items to cart",
+            (
+                "add items to their cart",
+                "add items to cart",
+                "add products to cart",
+                "shopping cart",
+            ),
+        ),
+        RequirementDefinition("Checkout", ("checkout", "check out")),
+        RequirementDefinition(
+            "Place orders",
+            ("place orders", "place an order", "submit orders"),
+        ),
+        RequirementDefinition(
+            "Payment methods",
+            (
+                "payment methods",
+                "razorpay",
+                "cash on delivery",
+                "cod",
+                "credit card",
+                "debit card",
+                "paypal",
+            ),
+        ),
+        RequirementDefinition(
+            "Product variants",
+            ("product variants", "sizes", "colors", "colours"),
+        ),
+        RequirementDefinition(
+            "Delivery",
+            ("delivery", "shipping", "shipping options"),
+        ),
+        RequirementDefinition(
+            "Returns",
+            ("returns", "return policy", "return process"),
+        ),
+        RequirementDefinition(
+            "Order tracking",
+            ("order tracking", "track orders", "track an order"),
+        ),
+        RequirementDefinition(
+            "Product categories",
+            (
+                "women's clothing and accessories",
+                "women's clothing",
+                "clothing and accessories",
+                "product categories",
+                "clothing",
+                "accessories",
+            ),
+        ),
+        RequirementDefinition(
+            "Product details",
+            (
+                "view product details",
+                "product information",
+                "product details",
+            ),
+        ),
+    ),
+
+    "mobile_app": (
+        RequirementDefinition(
+            "Mobile app",
+            ("mobile app", "ios app", "android app", "mobile application"),
+        ),
+        RequirementDefinition("Platform", ("ios", "android")),
+    ),
+
+    "ui_ux_design": (
+        RequirementDefinition(
+            "UI/UX design",
+            (
+                "mobile app UI",
+                "website UI",
+                "app UI",
+                "ui/ux",
+                "ux design",
+                "ui design",
+                "dashboard UI",
+                "dashboard design",
+                "user interface",
+                "interface design",
+                "wireframe",
+                "wireframes",
+            ),
+        ),
+        RequirementDefinition(
+            "Screens/pages",
+            ("screens", "pages", "dashboard"),
+        ),
+        RequirementDefinition(
+            "User registration screen",
+            ("user registration screen", "user registration", "registration screen"),
+        ),
+        RequirementDefinition(
+            "User flows",
+            ("user flow", "user flows", "journey"),
+        ),
+        RequirementDefinition(
+            "Platform",
+            ("web", "mobile", "ios", "android"),
+        ),
+        RequirementDefinition(
+            "Design deliverables",
+            ("wireframes", "prototype", "design system", "mockups"),
+        ),
+    ),
+
+    "logo_design": (
+        RequirementDefinition(
+            "Design project",
+            (
+                "visual identity",
+                "branding",
+                "graphic design",
+                "branding project",
+                "design project",
+            ),
+            False,
+        ),
+        RequirementDefinition("Logo design", ("logo",), False),
+        RequirementDefinition(
+            "Brand identity",
+            ("brand identity", "brand guidelines", "brand mark"),
+        ),
+        RequirementDefinition(
+            "File formats",
+            ("file formats", "svg", "png", "jpg", "pdf"),
+        ),
+        RequirementDefinition(
+            "Usage requirements",
+            ("usage", "where it will be used", "use cases"),
+        ),
+    ),
+
+    "graphic_design": (
+        RequirementDefinition(
+            "Design project",
+            ("graphic design", "poster", "flyer"),
+        ),
+        RequirementDefinition("Deliverable", ("poster", "flyer", "banner")),
+        RequirementDefinition(
+            "File formats",
+            ("file formats", "svg", "png", "jpg", "pdf"),
+        ),
+    ),
+
+    "content_writing": (
+        RequirementDefinition(
+            "Content project",
+            ("content project", "content strategy", "copywriting", "website content"),
+            False,
+        ),
+        RequirementDefinition(
+            "Content type",
+            ("website content", "blog", "blog post", "article", "copy"),
+        ),
+        RequirementDefinition("Topic", ("topic", "subject")),
+        RequirementDefinition("Tone", ("tone", "voice")),
+        RequirementDefinition("Word count", ("word count", "words", "length")),
+        RequirementDefinition(
+            "Language",
+            ("language", "english", "spanish", "french"),
+        ),
+    ),
+
+    "software_application": (
+        RequirementDefinition(
+            "Software project",
+            ("software development", "software", "saas"),
+            False,
+        ),
+        RequirementDefinition(
+            "Application type",
+            ("software", "saas", "web application", "application", "system"),
+        ),
+        RequirementDefinition(
+            "Core functionality",
+            (
+                "functionality",
+                "features",
+                "workflow",
+                "manage",
+                "booking",
+                "tracking",
+                "browse",
+                "cart",
+                "place orders",
+                "ordering",
+                "registration",
+                "register",
+                "login",
+                "book appointments",
+                "book appointment",
+                "view available doctors",
+                "manage schedules",
+                "manage their schedules",
+                "available doctors",
+                "receive appointment confirmations",
+            ),
+        ),
+        RequirementDefinition(
+            "Technology constraints",
+            (
+                "python",
+                "java",
+                "spring boot",
+                "javascript",
+                "typescript",
+                "react",
+                "node",
+                "android",
+                "ios",
+            ),
+        ),
+        RequirementDefinition(
+            "User roles",
+            (
+                "patients",
+                "doctors",
+                "admin",
+                "administrator",
+                "delivery agent",
+                "delivery-agent",
+                "employees",
+            ),
+        ),
+        RequirementDefinition(
+            "Integrations",
+            (
+                "integration",
+                "integrations",
+                "api",
+                "razorpay",
+                "payment gateway",
+                "weather data",
+            ),
+        ),
+    ),
 }
 
+
 DOMAIN_DECISIONS: dict[str, tuple[RequirementDefinition, ...]] = {
-    "healthcare": (RequirementDefinition("Patient records", ("patient records", "medical records")), RequirementDefinition("Appointment workflow", ("appointment", "book appointments")), RequirementDefinition("Privacy and access control", ("privacy", "access control"))),
+"healthcare": (
+    RequirementDefinition(
+        "Patient records",
+        ("patient records", "medical records"),
+    ),
+    RequirementDefinition(
+        "Appointment workflow",
+        (
+            "appointment",
+            "book appointments",
+            "book appointment",
+            "appointment booking",
+        ),
+    ),
+    RequirementDefinition(
+        "Privacy and access control",
+        (
+            "privacy",
+            "access control",
+            "protect patient information",
+            "patient data protection",
+        ),
+    ),
+),
+
+
     "agriculture": (RequirementDefinition("Farm and farmer management", ("farm management", "farmer management")), RequirementDefinition("Crop planning", ("crop planning", "crop management")), RequirementDefinition("Irrigation", ("irrigation",)), RequirementDefinition("Harvest records", ("harvest records",)), RequirementDefinition("Agricultural inventory", ("agricultural inventory",)), RequirementDefinition("Weather data source", ("weather data",))),
     "education": (RequirementDefinition("Student and instructor roles", ("student", "instructor", "teacher")), RequirementDefinition("Course management", ("course management", "courses")), RequirementDefinition("Assessments", ("assessment", "exams", "tests")), RequirementDefinition("Learning progress", ("learning progress", "progress tracking"))),
     "finance": (RequirementDefinition("Account and transaction workflows", ("account", "transactions")), RequirementDefinition("Security requirements", ("security",)), RequirementDefinition("Banking integrations", ("banking integration", "payment gateway")), RequirementDefinition("Audit records", ("audit",))),
@@ -497,8 +1535,29 @@ AMBIGUITIES = (
 )
 
 def _find_deadline_evidence(request: str) -> str | None:
-    return _find_phrase(request, ("deadline", "launch date")) or next((m.group(0) for p in (r"\bwithin\s+\d+\s+(?:day|days|week|weeks|month|months)\b", r"\bby\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|\d{1,2}[/-]\d{1,2})\b") for m in re.finditer(p, request, re.I)), None)
+    explicit = _find_phrase(request, ("deadline", "launch date"))
+    if explicit:
+        return explicit
 
+    date_match = re.search(
+        rf"\b(?:by|before|on)\s+({DATE_PATTERN})",
+        request,
+        flags=re.IGNORECASE,
+    )
+    if date_match:
+        return date_match.group(1)
+
+    return next(
+        (
+            match.group(0)
+            for pattern in (
+                r"\bwithin\s+\d+\s+(?:day|days|week|weeks|month|months)\b",
+                r"\bby\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b",
+            )
+            for match in re.finditer(pattern, request, re.IGNORECASE)
+        ),
+        None,
+    )
 
 def _extract(definition: RequirementDefinition, request: str) -> str | None:
     if definition.name == "Website type/pages":
@@ -515,18 +1574,40 @@ def _budget(request: str) -> Requirement:
 
 def _append(requirements: list[Requirement], request: str, definition: RequirementDefinition) -> None:
     evidence = _extract(definition, request)
+    if definition.name == "Hosting/domain" and evidence:
+        undecided = re.search(
+            r"\b(?:haven't|have not|hasn't|has not|not yet|"
+            r"undecided|not decided|not selected|not chosen|"
+            r"haven't chosen|have not chosen)\b"
+            r"[^.!?]{0,100}\b(?:hosting|host|domain)\b"
+            r"|\b(?:hosting|host|domain)\b"
+            r"[^.!?]{0,100}\b(?:undecided|not decided|not selected|"
+            r"not chosen|haven't decided|have not decided)\b",
+            request,
+            flags=re.IGNORECASE,
+        )
+
+        if undecided:
+            evidence = undecided.group(0).strip()
+            requirements.append(
+                Requirement("Hosting/domain", "Unclear", evidence)
+            )
+            return
     if definition.name == "Deadline" and len(re.findall(
-        r"\b(?:\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
-        r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|"
-        r"Nov(?:ember)?|Dec(?:ember)?)|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b",
+        DATE_PATTERN,
         request,
         flags=re.IGNORECASE,
     )) > 1:
         return
+
     if evidence or definition.include_if_missing:
-        requirements.append(Requirement(definition.name, "Confirmed" if evidence else "Missing", evidence))
-
-
+        requirements.append(
+            Requirement(
+                definition.name,
+                "Confirmed" if evidence else "Missing",
+                evidence,
+            )
+        )
 def _append_signal_gated_missing(
     requirements: list[Requirement],
     request: str,
@@ -542,74 +1623,242 @@ def _append_signal_gated_missing(
             _append(requirements, request, RequirementDefinition(name))
 
 
-QUESTION_TEMPLATES = {"Budget": "What budget should the {label} stay within?", "Deadline": "What deadline or launch date should the {label} meet?", "Target audience": "Who is the primary audience for the {label}?"}
+QUESTION_TEMPLATES = {"Budget": "What budget should the {label} stay within?", "Deadline": "What deadline or launch date should the {label} meet?", "Target audience": "Who is the primary audience for the {label}?","Content owner": "Who will provide and approve the website text?"}
 
 
-def build_clarification_questions(request: str, requirements: list[Requirement]) -> list[str]:
+
+def build_clarification_questions(
+    request: str,
+    requirements: list[Requirement],
+) -> list[str]:
     context = _context_for(request)
+
     date_count = len(re.findall(
-        r"\b(?:\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
-        r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|"
-        r"Nov(?:ember)?|Dec(?:ember)?)|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b",
+        DATE_PATTERN,
         request,
         flags=re.IGNORECASE,
     ))
-    if date_count > 1 and _matches(request, r"\b(?:deliver|delivery|launch)\b"):
-        return ["Which date is the actual deadline, and how should it relate to the launch date?"]
+
+    if date_count > 1 and _matches(
+        request,
+        r"\b(?:deliver|delivery|launch)\b",
+    ):
+        return [
+            "Which date is the actual deadline, and how should it relate to the launch date?"
+        ]
+
     if _matches(request, r"\bone-page\b.*\bfive separate pages\b"):
-        return ["Should this be a single scrolling page or five separate URLs?"]
+     return [
+        "Which page structure should take priority?"
+    ]
+
     questions: list[str] = []
+    website_skip_questions = {
+        "Form fields",
+        "Form destination",
+        "Image quantity",
+        "Image optimization",
+        "Assets",
+    }
+
+    website_signals = {
+    "Hosting/domain": r"\b(?:hosting|domain|deploy|deployment|publish|go live)\b",
+    "Content": r"\b(?:content|text|copywriting|website copy|images|photos|assets)\b",
+    "Form fields": r"\b(?:contact form|registration form|application form)\b",
+    "Form destination": r"\b(?:send form|form submission|email notification|form destination)\b",
+    "Image quantity": r"\b(?:image gallery|photo gallery|portfolio gallery)\b",
+    "Image optimization": r"\b(?:image optimization|image compression|image loading)\b",
+    "Role permissions": r"\b(?:roles|permissions|admin login|user login|access control)\b",
+    "Schedule format": r"\b(?:booking|appointment|scheduling|calendar)\b",
+    "Contact-data fields": r"\b(?:phone number|email address|contact details)\b",
+    "Privacy": r"\b(?:privacy|personal data|data protection|gdpr)\b",
+    "Hosting": r"\b(?:hosting|server|deployment|domain)\b",
+    "Project count": r"\b(?:number of projects|project count|portfolio items)\b",
+    "Assets": r"\b(?:assets|images|photos|documents|files)\b",
+    "Social URLs": r"\b(?:social media|instagram|facebook|linkedin)\b",
+    "Visual direction": r"\b(?:visual style|design style|colour scheme|color scheme|branding)\b",
+}
+
     for item in requirements:
         if item.status == "Confirmed":
             continue
-        if item.requirement == "Deadline" and len(re.findall(
-            r"\b(?:\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
-            r"May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|"
-            r"Nov(?:ember)?|Dec(?:ember)?)|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b",
-            request,
-            flags=re.IGNORECASE,
-        )) > 1:
+
+        if context.project_type == "website" and item.requirement in website_skip_questions:
             continue
-        template = QUESTION_TEMPLATES.get(item.requirement, f"What details are needed for the {context.label}'s {item.requirement.lower()}?")
+
+        if item.requirement == "Deadline" and date_count > 1:
+            continue
+        # Skip ecommerce content and hosting questions unless mentioned.
+        if context.project_type == "ecommerce":
+            if item.requirement == "Content" and not _matches(
+                request,
+                r"\b(?:content|website content|text content|copywriting|images|photos|assets)\b",
+            ):
+                continue
+
+            if item.requirement == "Hosting/domain" and not _matches(
+                request,
+                r"\b(?:hosting|domain|server|deployment|deploy|publish|go live)\b",
+            ):
+                continue
+
+        # Skip website requirements unless the request mentions them.
+        if context.project_type == "website":
+            if item.requirement == "Content" and _matches(
+                request,
+                r"\b(?:client|customer|user|owner)\s+"
+                r"(?:will|shall|can)\s+(?:provide|supply|send)\b",
+            ):
+                continue
+
+            signal = website_signals.get(item.requirement)
+
+            if signal is not None and not _matches(request, signal):
+                continue
+
+        # Article topics are relevant only for content-heavy websites.
+
+        if item.requirement == "Article topics":
+            if not _matches(
+                request,
+                r"\b(?:blog|articles|news|magazine|publishing)\b",
+            ):
+                continue
+
+        # Content ownership is relevant only when content responsibility is unclear.
+        if item.requirement == "Content owner":
+            if _matches(
+                request,
+                r"\b(?:client|customer|user|owner)\s+"
+                r"(?:will|shall)\s+(?:provide|supply|send)\b",
+            ):
+                continue
+                # Do not ask about core features when explicit features are provided.
+        if item.requirement == "Core features":
+            explicit_features = [
+                fact
+                for fact in _extract_explicit_facts(request)
+                if fact.category == "feature"
+                and fact.status == "Confirmed"
+                and fact.scope == "current"
+                and len(fact.value.split()) >= 2
+            ]
+
+            if explicit_features:
+                continue
+
+        template = QUESTION_TEMPLATES.get(
+            item.requirement,
+            f"What details are needed for the {context.label}'s {item.requirement.lower()}?"
+        )
+
         question = template.format(label=context.label)
+
         if question not in questions:
             questions.append(question)
-    return questions[:7]
 
+    return questions[:7]
 
 def analyze_request(request: str) -> tuple[list[Requirement], list[str]]:
     context = _context_for(request)
     requirements: list[Requirement] = []
+    feature_evidence = None
+
+    # Detect ambiguous requirements.
     for name, phrases in AMBIGUITIES:
-        if name != "Delivery timeline" and context.project_type not in {"website", "ecommerce", "mobile_app", "logo_design", "graphic_design", "ui_ux_design"}:
+        if (
+            name not in {"Delivery timeline", "Usability expectations"}
+            and context.project_type not in {
+                "website",
+                "ecommerce",
+                "mobile_app",
+                "logo_design",
+                "graphic_design",
+                "ui_ux_design",
+            }
+        ):
             continue
-        evidence = _find_phrase(request, phrases)
-        if evidence:
-            requirements.append(Requirement(name, "Unclear", evidence))
+
+        phrase_matches = []
+
+        for phrase in phrases:
+            match = re.search(
+                re.escape(phrase),
+                request,
+                flags=re.IGNORECASE,
+            )
+            if match:
+                phrase_matches.append(match)
+
+        matched_phrases = []
+
+        for match in sorted(phrase_matches, key=lambda item: item.start()):
+            is_part_of_longer_match = any(
+                other.start() <= match.start()
+                and other.end() >= match.end()
+                and other.end() - other.start() > match.end() - match.start()
+                for other in phrase_matches
+            )
+
+            if not is_part_of_longer_match:
+                matched_phrases.append(match.group(0))
+
+        if matched_phrases:
+            evidence = " and ".join(matched_phrases)
+
+            requirements.append(
+                Requirement(name, "Unclear", evidence)
+            )
+
+    # Common requirements.
     for definition in COMMON_REQUIREMENTS:
         if definition.name == "Budget":
             requirements.append(_budget(request))
         else:
             _append(requirements, request, definition)
+
+    # Project-type requirements.
     type_definitions = TYPE_DECISIONS.get(context.project_type, ())
-    if context.project_type == "ecommerce" and context.domain in {"travel", "event_management"}:
-        type_definitions = tuple(item for item in type_definitions if item.name not in {"Browse products", "Add items to cart", "Product variants", "Delivery", "Order tracking"})
+
+    if (
+        context.project_type == "ecommerce"
+        and context.domain in {"travel", "event_management"}
+    ):
+        type_definitions = tuple(
+            item for item in type_definitions
+            if item.name not in {
+                "Browse products",
+                "Add items to cart",
+                "Product variants",
+                "Delivery",
+                "Order tracking",
+            }
+        )
+
     for definition in type_definitions:
         _append(requirements, request, definition)
-    domain_definitions = DOMAIN_DECISIONS.get(context.domain or "", ())
-    # A college, student, or event reference is not enough to imply an LMS.
-    # Keep education decisions for explicit learning/course intent only.
+
+    # Domain-specific requirements.
+    domain_definitions = DOMAIN_DECISIONS.get(
+        context.domain or "",
+        (),
+    )
+
     if context.domain == "education" and not _matches(
         request,
         r"\b(?:learning platform|course management|lesson|quiz|assessment|exam|teacher|"
         r"instructor|lms|enrol(?:ment|l)|course content)\b",
     ):
         domain_definitions = ()
+
     for definition in domain_definitions:
         _append(requirements, request, definition)
 
+    # Extract explicit website features.
     if context.project_type == "website":
         extracted_facts = _extract_explicit_facts(request)
+
+
         feature_evidence = next(
             (
                 fact.evidence
@@ -625,6 +1874,7 @@ def analyze_request(request: str) -> tuple[list[Requirement], list[str]]:
             ),
             None,
         )
+
         workflow_evidence = next(
             (
                 fact.evidence
@@ -633,6 +1883,7 @@ def analyze_request(request: str) -> tuple[list[Requirement], list[str]]:
             ),
             None,
         )
+
         if workflow_evidence:
             action_evidence = re.sub(
                 r"^.*?\b(?:should be able to|must be able to|can|could|must|will)\s+",
@@ -640,24 +1891,93 @@ def analyze_request(request: str) -> tuple[list[Requirement], list[str]]:
                 workflow_evidence,
                 flags=re.IGNORECASE,
             )
-            if action_evidence != workflow_evidence and len(action_evidence.split()) >= 2:
+
+            if (
+                action_evidence != workflow_evidence
+                and len(action_evidence.split()) >= 2
+            ):
                 feature_evidence = action_evidence
+
         if feature_evidence:
             for index, item in enumerate(requirements):
-                if item.requirement == "Core features" and item.status == "Missing":
-                    requirements[index] = Requirement("Core features", "Confirmed", feature_evidence)
+                if (
+                    item.requirement == "Core features"
+                    and item.status == "Missing"
+                ):
+                    requirements[index] = Requirement(
+                        "Core features",
+                        "Confirmed",
+                        feature_evidence,
+                    )
                     break
 
+
+
+
+
+    # Detect explicitly stated target audience.
     audience_evidence = _find_phrase(
         request,
-        ("students",),
+        (
+            "college students",
+            "school students",
+            "fresh graduates",
+            "job seekers",
+            "retail businesses",
+            "small businesses",
+            "software development teams",
+            "small business owners",
+            "for developers",
+            "for businesses",
+            "for customers",
+            "for patients",
+            "for students",
+            "for professionals",
+            "for employees",
+            "for teachers",
+            "for parents",
+            "for entrepreneurs",
+        ),
     )
+
+    if not audience_evidence:
+        audience_match = re.search(
+            r"\b(?:target audience|target users|intended audience|primary audience)"
+            r"\s+(?:is|are|includes?|consists of)\s+([^.!?]+)",
+            request,
+            re.IGNORECASE,
+        )
+
+        if audience_match:
+            audience_evidence = audience_match.group(1).strip(" ,")
+
+    if (
+        not audience_evidence
+        and re.search(r"\bcollege\b", request, re.IGNORECASE)
+    ):
+        student_match = re.search(
+            r"\b(students)\b(?=\s+(?:should|can|will|must)\b)",
+            request,
+            re.IGNORECASE,
+        )
+
+        if student_match:
+            audience_evidence = student_match.group(1)
+
     if audience_evidence:
         for index, item in enumerate(requirements):
-            if item.requirement == "Target audience" and item.status == "Missing":
-                requirements[index] = Requirement("Target audience", "Confirmed", audience_evidence)
+            if (
+                item.requirement == "Target audience"
+                and item.status == "Missing"
+            ):
+                requirements[index] = Requirement(
+                    "Target audience",
+                    "Confirmed",
+                    audience_evidence,
+                )
                 break
 
+    # Graphic design requirements.
     if context.project_type == "graphic_design":
         for definition in (
             RequirementDefinition("Dimensions"),
@@ -667,14 +1987,15 @@ def analyze_request(request: str) -> tuple[list[Requirement], list[str]]:
         ):
             _append(requirements, request, definition)
 
-    # These decisions become relevant only when the request explicitly names
-    # the corresponding deliverable, so they do not leak into every website.
+    # Contact and RSVP forms.
     if _matches(request, r"\b(?:contact|rsvp) form\b"):
         for definition in (
             RequirementDefinition("Form fields"),
             RequirementDefinition("Form destination"),
         ):
             _append(requirements, request, definition)
+
+    # Image galleries.
     if _matches(request, r"\b(?:gallery|photographs?|photos?|images?)\b"):
         for definition in (
             RequirementDefinition("Image quantity"),
@@ -682,44 +2003,284 @@ def analyze_request(request: str) -> tuple[list[Requirement], list[str]]:
         ):
             _append(requirements, request, definition)
 
-    _append_signal_gated_missing(requirements, request, r"\bmobile app\b.*\b(?:study|schedule|plan|reminder|subject|progress)\b", ("iOS", "Android", "Reminder channel", "Backup", "Sync", "Privacy"))
-    _append_signal_gated_missing(requirements, request, r"\b(?:family restaurant|restaurant)\b", ("Menu content", "Prices", "Address", "Reservation fields", "Mobile support"))
-    _append_signal_gated_missing(requirements, request, r"\b(?:symposium|event registration|college event)\b", ("Event details", "Event list", "Capacity", "Registration fields", "Email provider", "Admin workflow", "Payment"))
-    _append_signal_gated_missing(requirements, request, r"\b(?:online learning platform|lessons?|quizzes?|course management)\b", ("Course structure", "Quiz scoring", "Progress", "Enrolment", "Access rules", "Video hosting"))
-    _append_signal_gated_missing(requirements, request, r"\bweather dashboard\b", ("Weather data source", "API", "Units", "Location permissions", "Refresh", "Error handling"))
-    _append_signal_gated_missing(requirements, request, r"\bREST API\b.*\blibrary system\b", ("Authentication", "API contract", "Availability rules", "Due dates", "Fines", "Database", "Documentation", "Deployment"))
-    _append_signal_gated_missing(requirements, request, r"\bsocial networking app\b", ("Platform", "Moderation", "Privacy", "Account security", "Content visibility", "Notifications", "Scale"))
-    _append_signal_gated_missing(requirements, request, r"\blogo\b", ("Style", "Dimensions", "Variants", "Background versions", "Brand references", "Usage rights", "Output format", "Print or digital delivery", "Assets"))
-    _append_signal_gated_missing(requirements, request, r"\b(?:analyse|analyze)\b.*\breport\b|\breport with charts\b", ("Dataset access", "Currency", "Time period", "Metric definitions", "Audience", "Report format"))
-    _append_signal_gated_missing(requirements, request, r"\bexpense tracker\b", ("Categories", "Currency", "Editing", "Deleting", "Platform"))
+    # Signal-gated requirements.
     _append_signal_gated_missing(
-    requirements,
-    request,
-    r"\bpersonal finance\b|\bpersonal budget\b",
-    ("Currency", "Expense categories", "Data backup", "Authentication", "Privacy")
-)
-    _append_signal_gated_missing(requirements, request, r"\b(?:make|create|build) an app\b", ("Purpose", "Target users", "Platform", "Core features", "Data"))
-    _append_signal_gated_missing(requirements, request, r"\b(?:landing page|RSVP form)\b", ("Content", "Assets", "RSVP fields", "RSVP limits", "Page style", "Hosting", "Domain"))
-    _append_signal_gated_missing(requirements, request, r"\b(?:web portal|portfolio website)\b", ("Role permissions", "Schedule format", "Contact-data fields", "Privacy", "Hosting"))
-    _append_signal_gated_missing(
-        requirements,
-        request,
-        r"\bschool attendance\b|\battendance management\b",
-        ("Student records", "Role permissions", "Attendance rules", "Report format", "Parent notifications", "Database")
-    )
-    _append_signal_gated_missing(
-        requirements,
-        request,
-        r"\b(?:salon|beauty salon)\b",
-        ("Service prices", "Appointment duration", "Booking fields", "Confirmation method", "Cancellation rules", "Mobile support")
-    )
-    _append_signal_gated_missing(requirements, request, r"\bcrm\b", ("Role permissions", "Lead stages", "Report filters", "Data import", "Hosting"))
-    _append_signal_gated_missing(
-        requirements,
-        request,
-        r"\b(?:gym|fitness centre|fitness center)\b.*\b(?:class|schedule|book)\b",
-        ("Class capacity", "Booking cancellation", "Membership rules", "Trainer roles", "Notifications")
+        requirements, request,
+        r"\bmobile app\b.*\b(?:study|schedule|plan|reminder|subject|progress)\b",
+        ("iOS", "Android", "Reminder channel", "Backup", "Sync", "Privacy"),
     )
 
-    _append_explicit_facts(requirements, _extract_explicit_facts(request))
-    return requirements, build_clarification_questions(request, requirements)
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:family restaurant|restaurant)\b",
+        ("Menu content", "Prices", "Address", "Reservation fields", "Mobile support"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:symposium|event registration|college event)\b",
+        ("Event details", "Event list", "Capacity", "Registration fields",
+         "Email provider", "Admin workflow", "Payment"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:online learning platform|lessons?|quizzes?|course management)\b",
+        ("Course structure", "Quiz scoring", "Progress", "Enrolment",
+         "Access rules", "Video hosting"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bweather dashboard\b",
+        ("Weather data source", "API", "Units", "Location permissions",
+         "Refresh", "Error handling"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bREST API\b.*\blibrary system\b",
+        ("Authentication", "API contract", "Availability rules", "Due dates",
+         "Fines", "Database", "Documentation", "Deployment"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bsocial networking app\b",
+        ("Platform", "Moderation", "Privacy", "Account security",
+         "Content visibility", "Notifications", "Scale"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\blogo\b",
+        ("Style", "Dimensions", "Variants", "Background versions",
+         "Brand references", "Usage rights", "Output format",
+         "Print or digital delivery", "Assets"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:analyse|analyze)\b.*\breport\b|\breport with charts\b",
+        ("Dataset access", "Currency", "Time period", "Metric definitions",
+         "Audience", "Report format"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bexpense tracker\b",
+        ("Categories", "Currency", "Editing", "Deleting", "Platform"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bpersonal finance\b|\bpersonal budget\b",
+        ("Currency", "Expense categories", "Data backup",
+         "Authentication", "Privacy"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:make|create|build) an app\b",
+        ("Purpose", "Target users", "Platform", "Core features", "Data"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:landing page|RSVP form)\b",
+        ("Content", "Assets", "RSVP fields", "RSVP limits",
+         "Page style", "Hosting", "Domain"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bweb portal\b",
+        ("Role permissions", "Schedule format", "Contact-data fields",
+         "Privacy", "Hosting"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bschool attendance\b|\battendance management\b",
+        ("Student records", "Role permissions", "Attendance rules",
+         "Report format", "Parent notifications", "Database"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:salon|beauty salon)\b",
+        ("Service prices", "Appointment duration", "Booking fields",
+         "Confirmation method", "Cancellation rules", "Mobile support"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bcrm\b",
+        ("Role permissions", "Lead stages", "Report filters",
+         "Data import", "Hosting"),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:gym|fitness centre|fitness center)\b.*\b(?:class|schedule|book)\b",
+        ("Class capacity", "Booking cancellation", "Membership rules",
+         "Trainer roles", "Notifications"),
+    )
+
+    # Task management and task tracking.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:task management|task tracking)\b",
+        ("Roles", "Permissions", "Status workflow", "Notifications", "Hosting"),
+    )
+
+    # Inventory requirements for online stores.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:jewellery|jewelry|online store|e-commerce)\b",
+        ("Inventory",),
+    )
+
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\binventory system\b|\binventory management\b",
+        ("Barcode", "Stock thresholds", "Reports", "Devices"),
+    )
+
+    # Clinic and healthcare appointment systems.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:clinic|healthcare|doctor|medical appointment)\b",
+        ("Appointment confirmation", "Doctor schedules",
+         "Patient data", "Contact details"),
+    )
+
+    # Ask about cancellation only when cancellation is mentioned.
+    if _matches(request, r"\b(?:cancel|cancellation|reschedule)\b"):
+        _append_signal_gated_missing(
+            requirements,
+            request,
+            r"\b(?:cancel|cancellation|reschedule)\b",
+            ("Cancellation policy",),
+        )
+
+    # Food delivery applications.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bfood delivery\b",
+        ("Customer roles", "Restaurant roles", "Delivery roles",
+         "Delivery assignment", "Service area", "Cancellations"),
+    )
+
+    # Vague requests for a new shop.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bnew shop\b|\bshop website\b",
+        ("Shop type", "Products", "Functions"),
+    )
+
+    # Technology-constrained task tracking applications.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\btask tracking\b.*\b(?:React|FastAPI|Firebase|CSV)\b",
+        ("Roles", "Authentication", "Hosting", "Data store", "Workflow"),
+    )
+
+    # Real estate listing websites.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:real estate|property listings?)\b",
+        ("Property details", "Filter options", "Agent contact method",
+         "Listing management", "Admin access"),
+    )
+
+    # NGO and volunteer portals.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:NGO|non-profit|nonprofit|volunteer portal)\b",
+        ("Programme details", "Volunteer fields", "Registration process",
+         "Admin roles", "Contact details"),
+    )
+
+    # Bilingual and multilingual business websites.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:Tamil and English|English and Tamil|bilingual|multilingual)\b",
+        ("Translation provider", "Mobile support"),
+    )
+
+    # Websites with customer enquiry forms.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\b(?:contact form|contact us through a form)\b",
+        ("Form fields",),
+    )
+
+    # REST APIs for bookstores.
+    _append_signal_gated_missing(
+        requirements, request,
+        r"\bREST API\b.*\bbookstore\b|\bbookstore\b.*\bREST API\b",
+        ("Authentication",),
+    )
+
+    # Add extracted explicit facts.
+    _append_explicit_facts(
+        requirements,
+        _extract_explicit_facts(request),
+    )
+    
+    # Include explicitly requested cash-on-delivery in Core features.
+    cod_match = re.search(
+        r"\b(?:cash\s+on\s+delivery|COD)\b",
+        request,
+        re.IGNORECASE,
+    )
+
+    if cod_match:
+        for index, item in enumerate(requirements):
+            if item.requirement in ("Core features", "Core functionality"):
+                existing_evidence = (item.evidence or "").strip()
+
+                if not re.search(
+                    r"\b(?:cash\s+on\s+delivery|COD)\b",
+                    existing_evidence,
+                    re.IGNORECASE,
+                ):
+                    updated_evidence = (
+                        f"{existing_evidence}; {cod_match.group(0)}"
+                        if existing_evidence
+                        else cod_match.group(0)
+                    )
+
+                    requirements[index] = Requirement(
+                        item.requirement,
+                        "Confirmed",
+                        updated_evidence,
+                    )
+                break
+
+    # Preserve explicitly undecided hosting/domain choices.
+    hosting_undecided = re.search(
+        r"\b(?:haven't|have not|hasn't|has not|not yet|"
+        r"undecided|not decided|not selected|not chosen)\b"
+        r"[^.!?]{0,100}\b(?:hosting|host|domain)\b"
+        r"|\b(?:hosting|host|domain)\b"
+        r"[^.!?]{0,100}\b(?:undecided|not decided|not selected|"
+        r"not chosen|haven't decided|have not decided)\b",
+        request,
+        re.IGNORECASE,
+    )
+
+    if hosting_undecided:
+        for index, item in enumerate(requirements):
+            if item.requirement == "Hosting/domain":
+                requirements[index] = Requirement(
+                    "Hosting/domain",
+                    "Unclear",
+                    hosting_undecided.group(0).strip(),
+                )
+
+    return requirements, build_clarification_questions(
+        request,
+        requirements,
+    )

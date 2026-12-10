@@ -177,6 +177,7 @@ class APIContractTests(unittest.TestCase):
                 "requirements",
                 "clarification_questions",
                 "analysis_source",
+                "risk_analysis",
             },
         )
 

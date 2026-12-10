@@ -84,6 +84,32 @@ class StructuredFactExtractionTests(unittest.TestCase):
             sum(item.evidence == "track orders" for item in requirements),
             1,
         )
+    def test_clothing_store_request_recognizes_explicit_requirements(self) -> None:
+        request = (
+            "Build a modern website for a clothing store. "
+            "It should have a homepage, product listing page, "
+            "product details page, shopping cart and checkout. "
+            "The website should work well on mobile phones. "
+            "Complete the project as soon as possible."
+        )
+
+        requirements, questions = analyze_request(request)
+        by_name = {item.requirement: item for item in requirements}
+
+        self.assertEqual(by_name["Business type"].status, "Confirmed")
+        self.assertIn("clothing store", by_name["Business type"].evidence.lower())
+
+        self.assertEqual(by_name["Responsive behavior"].status, "Confirmed")
+        self.assertIn("mobile phones", by_name["Responsive behavior"].evidence.lower())
+
+        pages_evidence = by_name["Website type/pages"].evidence.lower()
+        self.assertIn("homepage", pages_evidence)
+        self.assertIn("product listing page", pages_evidence)
+        self.assertIn("product details page", pages_evidence)
+
+        question_text = " ".join(questions).lower()
+        self.assertNotIn("business type", question_text)
+        self.assertNotIn("responsive behavior", question_text)
 
 
 if __name__ == "__main__":

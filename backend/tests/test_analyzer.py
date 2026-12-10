@@ -1,3 +1,4 @@
+
 import unittest
 
 from pydantic import ValidationError
@@ -134,7 +135,63 @@ class AnalyzerTests(unittest.TestCase):
         question_text = " ".join(questions).lower()
         self.assertIn("logo design project", question_text)
         self.assertNotIn("online store", question_text)
+    
+    def test_logo_symbol_and_usage_requirements_are_extracted_separately(self) -> None:
+        request = (
+            "Create a modern and minimalist logo for a coffee shop named Brew Haven. "
+            "Use brown and beige colours. "
+            "The logo should include a coffee cup symbol and be suitable for "
+            "social media and product packaging."
+        )
 
+        requirements, _ = analyze_request(request)
+
+        confirmed = [
+            item.evidence.lower()
+            for item in requirements
+            if item.status == "Confirmed" and item.evidence
+        ]
+
+        self.assertTrue(
+            any("coffee cup symbol" in item for item in confirmed)
+        )
+        self.assertTrue(
+            any("social media" in item for item in confirmed)
+        )
+        self.assertTrue(
+            any("product packaging" in item for item in confirmed)
+        )
+        self.assertFalse(
+            any(
+                "social media" in item and "product packaging" in item
+                for item in confirmed
+            )
+        )
+    def test_graphic_design_confirms_explicit_delivery_requirements(self) -> None:
+        requirements, _ = analyze_request(
+            "Create a promotional poster for a college cultural event. "
+            "Use A4 dimensions, deliver it as a PDF, and provide both "
+            "print and digital versions. The client will provide the event photos."
+        )
+
+        by_name = {
+            item.requirement: item
+            for item in requirements
+        }
+
+        expected = {
+            "Dimensions": "A4 dimensions",
+            "Output format": "deliver it as a PDF",
+            "Print or digital delivery": "provide both print and digital versions",
+            "Assets": "The client will provide the event photos.",
+        }
+
+        for name, evidence in expected.items():
+            self.assertEqual(by_name[name].status, "Confirmed")
+            self.assertIn(evidence, by_name[name].evidence)
+
+        for name in ("Target audience", "Budget", "Deadline"):
+            self.assertEqual(by_name[name].status, "Missing")
     def test_extracts_mobile_food_delivery_requirements(self) -> None:
         request = (
             "Develop a mobile app for food delivery.\n"
@@ -194,6 +251,22 @@ class AnalyzerTests(unittest.TestCase):
             1,
         )
 
+    def test_extracts_explicit_colour_theme_separately_from_subjective_style(self) -> None:
+        request = (
+            "Build an online shopping website. "
+            "Use a clean, elegant design with a gold and cream colour theme."
+        )
+
+        requirements, _ = analyze_request(request)
+        by_name = {item.requirement: item for item in requirements}
+
+        self.assertEqual(by_name["Visual design style"].status, "Unclear")
+        self.assertEqual(by_name["Visual design style"].evidence, "clean")
+
+        self.assertIn("Colour theme", by_name)
+        self.assertEqual(by_name["Colour theme"].status, "Confirmed")
+        self.assertIn("gold and cream", by_name["Colour theme"].evidence)
+
     def test_responsive_with_explicit_scope_is_not_marked_ambiguous(self) -> None:
         requirements, _ = analyze_request(
             "Build a responsive website across mobile, tablet, and desktop screens."
@@ -232,6 +305,31 @@ class AnalyzerTests(unittest.TestCase):
         self.assertNotIn("place orders", question_text)
         self.assertIn("payment methods", question_text)
         self.assertIn("delivery", question_text)
+    def test_ecommerce_includes_missing_content_and_hosting_requirements(self) -> None:
+        request = (
+            "Build an e-commerce website for a fashion brand with "
+            "product listings and checkout."
+        )
+
+        requirements, _ = analyze_request(request)
+        by_name = {item.requirement: item for item in requirements}
+
+        self.assertIn("Content", by_name)
+        self.assertEqual(by_name["Content"].status, "Missing")
+
+        self.assertIn("Hosting/domain", by_name)
+        self.assertEqual(by_name["Hosting/domain"].status, "Missing")   
+    def test_logo_design_excludes_website_content_and_hosting_requirements(self) -> None:
+        request = (
+            "Design a professional logo for a clothing brand "
+            "using purple and black colours."
+        )
+
+        requirements, _ = analyze_request(request)
+        requirement_names = {item.requirement for item in requirements}
+
+        self.assertNotIn("Content", requirement_names)
+        self.assertNotIn("Hosting/domain", requirement_names)     
 
     def test_project_type_detection_avoids_unrelated_requirement_groups(self) -> None:
         design_requirements, _ = analyze_request("Create a branding and logo design project.")
@@ -404,7 +502,16 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(by_name["Date: 10 June"].evidence, "10 June")
         self.assertEqual(by_name["Date: 1 June"].evidence, "1 June")
         self.assertEqual(len(questions), 1)
+def test_product_listings_confirms_browse_products() -> None:
+    request = "Build an e-commerce website with product listings."
 
+    requirements, _ = analyze_request(request)
+    by_name = {
+        item.requirement: item
+        for item in requirements
+    }
 
+    assert by_name["Browse products"].status == "Confirmed"
+    assert by_name["Browse products"].evidence == "product listings"
 if __name__ == "__main__":
     unittest.main()

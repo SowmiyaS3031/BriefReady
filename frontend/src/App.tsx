@@ -1,6 +1,24 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
+
 type RequirementStatus = "Confirmed" | "Unclear" | "Missing";
+
+type RiskImpact = "High" | "Medium" | "Low";
+
+type ProjectRisk = {
+  requirement: string;
+  category: string;
+  impact: RiskImpact;
+  status: RequirementStatus;
+  reason: string;
+  recommended_action: string;
+};
+
+type RiskAnalysis = {
+  readiness: "Ready to Start" | "Needs Clarification" | "Not Ready";
+  total_risks: number;
+  risks: ProjectRisk[];
+};
 
 type Requirement = {
   requirement: string;
@@ -13,6 +31,7 @@ type AnalysisResponse = {
   requirements: Requirement[];
   clarification_questions: string[];
   analysis_source?: "gemini" | "rule_based_fallback";
+  risk_analysis: RiskAnalysis;
 };
 
 type ProjectBrief = {
@@ -76,35 +95,199 @@ function prioritizeQuestions(analysis: AnalysisResponse): PrioritizedQuestion[] 
   }));
 }
 
+
 function buildProjectBrief(requirements: Requirement[]): ProjectBrief {
-  const confirmed = requirements.filter((item) => item.status === "Confirmed");
-  const unresolved = requirements.filter((item) => item.status !== "Confirmed");
+  const confirmed = requirements.filter(
+    (item) => item.status === "Confirmed"
+  );
+
+  const unresolved = requirements.filter(
+    (item) => item.status !== "Confirmed"
+  );
+
+  const projectType = confirmed.find(
+    (item) =>
+      ["Website or online store", "Logo design"].includes(item.requirement)
+  );
+
+  const context = confirmed.find(
+    (item) => item.requirement.startsWith("Context:")
+  );
+
+  const deadline = confirmed.find(
+    (item) => item.requirement === "Deadline"
+  );
+
+  const capabilities = confirmed
+    .filter(
+      (item) =>
+        item.requirement.startsWith("Feature:") ||
+        [
+          "Browse products",
+          "Add items to cart",
+          "Checkout",
+          "Product details",
+        ].includes(item.requirement)
+    )
+    .map((item) => item.evidence?.trim())
+    .filter((evidence): evidence is string => Boolean(evidence))
+    .map((evidence) =>
+      evidence
+        .replace(/\s+and\s+launched? within\b.*$/i, "")
+        .replace(/^include\s+/i, "")
+        .replace(/^be responsive$/i, "responsive design")
+        .trim()
+    )
+    .filter(Boolean)
+    .filter(
+      (evidence, index, items) =>
+        items.findIndex(
+          (item) => item.toLowerCase() === evidence.toLowerCase()
+        ) === index
+    );
+
+  const overviewParts: string[] = [];
+
+  if (projectType?.evidence) {
+    overviewParts.push(
+      `The confirmed project type is ${projectType.evidence}.`
+    );
+  } else {
+    overviewParts.push(
+      "The project covers the confirmed requirements listed below."
+    );
+  }
+
+  if (context?.evidence) {
+    overviewParts.push(
+      `The project context is ${context.evidence.replace(/^for\s+/i, "")}.`
+    );
+  }
+
+  if (capabilities.length > 0) {
+    overviewParts.push(
+      `Confirmed capabilities include ${capabilities.join(", ")}.`
+    );
+  }
+
+  if (deadline?.evidence) {
+    overviewParts.push(
+      `The requested timeline is ${deadline.evidence}.`
+    );
+  }
 
   return {
-    overview: confirmed.length
-      ? `This project covers ${confirmed.map((item) => item.requirement).join(", ")}.`
-      : "No requirements are confirmed yet. To be confirmed.",
+    overview: overviewParts.join(" "),
+
     confirmedRequirements: confirmed.length
       ? confirmed
-          .map((item) => `- ${item.requirement}${item.evidence ? `: ${item.evidence}` : ""}`)
+          .map(
+            (item) =>
+              `- ${item.requirement}${item.evidence ? `: ${item.evidence}` : ""}`
+          )
           .join("\n")
       : "No confirmed requirements yet.",
-    scopeNotes: "Only the confirmed requirements are included as committed scope. Additional scope is To be confirmed.",
+
+    scopeNotes:
+      "Only the confirmed requirements are included as committed scope. Additional scope is To be confirmed.",
+
     unresolvedInformation: unresolved.length
-      ? unresolved.map((item) => `${item.requirement}: To be confirmed`).join("\n")
+      ? unresolved
+          .map((item) => `${item.requirement}: To be confirmed`)
+          .join("\n")
       : "No unresolved requirements.",
   };
 }
 
 function buildChecklist(requirements: Requirement[]): ChecklistItem[] {
-  return requirements
-    .filter((item) => item.status === "Confirmed")
-    .map((item, index) => ({
-      id: index,
-      text: item.requirement,
+  const confirmed = requirements.filter(
+    (item) => item.status === "Confirmed"
+  );
+
+  const checklist: ChecklistItem[] = [];
+
+  const context = confirmed.find((item) =>
+    item.requirement.toLowerCase().startsWith("context:")
+  );
+
+  const projectContext = context?.evidence
+    ?.replace(/^for\s+/i, "")
+    .trim();
+
+  confirmed.forEach((item) => {
+    const name = item.requirement.toLowerCase();
+    const evidence = item.evidence?.trim() ?? "";
+
+    let text = "";
+
+    if (name === "target audience") {
+      text = `Define the primary audience as ${evidence}.`;
+    } else if (name === "deadline") {
+      text = `Plan and track project delivery against the deadline: ${evidence}.`;
+    } else if (name === "website or online store") {
+      text = projectContext
+        ? `Develop the ${evidence} for ${projectContext}.`
+        : `Develop the ${evidence}.`;
+    } else if (name === "business type") {
+      text = `Align the website structure and content with the context: ${evidence}.`;
+    } else if (name === "website type/pages") {
+      text = `Create the required pages: ${evidence}.`;
+    } else if (
+      name === "core features" ||
+      name === "core functionality"
+    ) {
+      text = `Implement the confirmed features: ${evidence}.`;
+    } else if (name === "responsive behavior") {
+      text = `Ensure responsive behavior: ${evidence}.`;
+    } else if (name.startsWith("context:")) {
+      return;
+    } 
+ else if (name.startsWith("feature:") && evidence) {
+  const cleanEvidence = evidence
+    .replace(/\s+and\s+launch(?:ed)? within\b.*$/i, "")
+    .trim();
+
+  if (!cleanEvidence) return;
+
+  // Avoid duplicating the Browse products checklist item.
+  if (
+    cleanEvidence.toLowerCase() === "include product listings" &&
+    confirmed.some(
+      (entry) =>
+        entry.requirement.toLowerCase() === "browse products"
+    )
+  ) {
+    return;
+  }
+
+  const displayEvidence = cleanEvidence.replace(
+    /^be responsive$/i,
+    "responsive design"
+  );
+
+  text = `Implement the confirmed feature: ${displayEvidence}.`;
+
+    } else {
+      const cleanEvidence = evidence
+        .replace(/\s+and\s+launch(?:ed)? within\b.*$/i, "")
+        .trim();
+
+      text = `Address the confirmed requirement: ${item.requirement}${
+        cleanEvidence ? ` (${cleanEvidence})` : ""
+      }.`;
+    }
+
+    checklist.push({
+      id: checklist.length,
+      text,
       completed: false,
-    }));
+    });
+  });
+
+  return checklist;
 }
+
+
 
 // Vite proxies this path to http://127.0.0.1:8000/analyze during development.
 const API_ENDPOINT = "/api/analyze";
@@ -231,6 +414,7 @@ function RequestEvidencePanel({
   );
 }
 
+
 function ProjectBriefPanel({
   brief,
   onChange,
@@ -241,51 +425,108 @@ function ProjectBriefPanel({
   onCopy: () => void;
 }) {
   return (
-    <section className="editable-panel brief-panel" aria-labelledby="brief-heading">
-      <div className="editable-panel-header">
+    <section
+      className="editable-panel brief-panel brief-editor-panel"
+      aria-labelledby="brief-heading"
+    >
+      <div className="brief-editor-header">
         <div>
-          <p className="section-kicker">03 / Project brief</p>
+          <p className="section-kicker">03 / PROJECT BRIEF</p>
           <h2 id="brief-heading">A working brief you can refine.</h2>
+          <p className="brief-editor-intro">
+            A structured view of what is known, agreed, and still to be decided.
+          </p>
         </div>
-        <button className="secondary-button" type="button" onClick={onCopy}>Copy brief</button>
+
+        <button className="secondary-button" type="button" onClick={onCopy}>
+          Copy brief
+        </button>
       </div>
-      <div className="brief-fields">
-        <label>
-          <span>Project overview</span>
+
+      <div className="brief-document">
+        <label className="brief-document-section brief-overview">
+          <span className="brief-section-heading">
+            <span className="brief-section-number">01</span>
+            <span>
+              <strong>Project overview</strong>
+              <small>The project at a glance</small>
+            </span>
+          </span>
           <textarea
             value={brief.overview}
             onChange={(event) => onChange("overview", event.target.value)}
-            rows={3}
+            rows={4}
+            aria-label="Project overview"
           />
         </label>
-        <label>
-          <span>Confirmed requirements</span>
+
+        <div className="brief-document-divider" />
+
+        <label className="brief-document-section">
+          <span className="brief-section-heading">
+            <span className="brief-section-number">02</span>
+            <span>
+              <strong>Confirmed requirements</strong>
+              <small>What has been explicitly agreed</small>
+            </span>
+          </span>
           <textarea
             value={brief.confirmedRequirements}
-            onChange={(event) => onChange("confirmedRequirements", event.target.value)}
-            rows={5}
+            onChange={(event) =>
+              onChange("confirmedRequirements", event.target.value)
+            }
+            rows={6}
+            aria-label="Confirmed requirements"
           />
         </label>
-        <label>
-          <span>Scope notes</span>
+
+        <div className="brief-document-divider" />
+
+        <label className="brief-document-section">
+          <span className="brief-section-heading">
+            <span className="brief-section-number">03</span>
+            <span>
+              <strong>Scope notes</strong>
+              <small>Boundaries and scope considerations</small>
+            </span>
+          </span>
           <textarea
             value={brief.scopeNotes}
             onChange={(event) => onChange("scopeNotes", event.target.value)}
             rows={3}
+            aria-label="Scope notes"
           />
         </label>
-        <label>
-          <span>Unresolved information</span>
+
+        <div className="brief-document-divider" />
+
+        <label className="brief-document-section brief-unresolved">
+          <span className="brief-section-heading">
+            <span className="brief-section-number">04</span>
+            <span>
+              <strong>Unresolved information</strong>
+              <small>Decisions that still need clarification</small>
+            </span>
+          </span>
           <textarea
             value={brief.unresolvedInformation}
-            onChange={(event) => onChange("unresolvedInformation", event.target.value)}
-            rows={4}
+            onChange={(event) =>
+              onChange("unresolvedInformation", event.target.value)
+            }
+            rows={5}
+            aria-label="Unresolved information"
           />
         </label>
+      </div>
+
+      <div className="brief-editor-footer">
+        <span>Editable project brief</span>
+        <span>Review and refine before sharing</span>
       </div>
     </section>
   );
 }
+
 
 function ChecklistPanel({
   items,
@@ -344,6 +585,55 @@ function ChecklistPanel({
   );
 }
 
+function getDisplayRequirements(requirements: Requirement[]): Requirement[] {
+  const names = new Set(
+    requirements.map((item) => item.requirement.toLowerCase())
+  );
+
+  return requirements.filter((item) => {
+    const name = item.requirement.toLowerCase();
+
+    // Individual feature facts are already represented by Core features.
+    if (name.startsWith("feature:") && names.has("core features")) {
+      return false;
+    }
+
+    // Individual page facts are represented by Website type/pages.
+    if (name.startsWith("page:") && names.has("website type/pages")) {
+      return false;
+    }
+
+    // Duplicate website page-list fact.
+    if (
+      name.startsWith("website type/pages:") &&
+      names.has("website type/pages")
+    ) {
+      return false;
+    }
+
+    // Individual content facts are represented by Content.
+    if (name.startsWith("content:") && names.has("content")) {
+      return false;
+    }
+
+    // Responsive evidence is already represented by Responsive behavior.
+    if (
+  name.startsWith("deliverable:") &&
+  /mobile[- ]responsive|responsive/i.test(item.evidence ?? "") &&
+  requirements.some(
+    (requirement) =>
+      requirement.requirement.toLowerCase() === "responsive behavior" &&
+      requirement.status === "Confirmed"
+  )
+) {
+  return false;
+}
+
+    return true;
+  });
+}
+
+
 function App() {
   const [request, setRequest] = useState("");
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
@@ -355,7 +645,152 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const analysisRequestId = useRef(0);
+  const resultsRef = useRef<HTMLElement | null>(null);
   const prioritizedQuestions = analysis ? prioritizeQuestions(analysis) : [];
+  const displayRequirements = analysis
+  ? getDisplayRequirements(analysis.requirements)
+  : [];
+
+  const confirmedCount = displayRequirements.filter(
+    (item) => item.status === "Confirmed"
+  ).length;
+
+  const totalRequirementCount = displayRequirements.length;
+
+  const completionScore = totalRequirementCount > 0
+    ? Math.round((confirmedCount / totalRequirementCount) * 100)
+    : 0;
+ 
+
+
+function handleExportPDF() {
+  const element = resultsRef.current;
+
+  if (!element) {
+    setError("Unable to generate the project report.");
+    return;
+  }
+
+  setError("");
+
+  const printWindow = window.open("", "_blank");
+
+  if (!printWindow) {
+    setError("Please allow pop-ups to export the PDF.");
+    return;
+  }
+
+  const styles = Array.from(
+    document.querySelectorAll('link[rel="stylesheet"], style')
+  )
+    .map((item) => item.outerHTML)
+    .join("\n");
+
+  printWindow.document.open();
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>BriefReady Project Report</title>
+        ${styles}
+
+        <style>
+          @page {
+            size: A4;
+            margin: 14mm;
+          }
+
+          body {
+            background: #ffffff !important;
+            color: #222222 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            font-family: Arial, sans-serif;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+
+          .results-section {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+          }
+
+          .results-section * {
+            max-width: 100%;
+            box-sizing: border-box;
+          }
+
+          .export-pdf-button,
+          button,
+          .checklist-check,
+          .delete-item,
+          .add-item-button,
+          .clear-highlight {
+            display: none !important;
+          }
+
+          .brief-editor-panel,
+          .brief-document,
+          .risk-panel {
+            overflow: visible !important;
+            height: auto !important;
+            max-height: none !important;
+          }
+
+          textarea,
+          input {
+            resize: none !important;
+            color: #222222 !important;
+            background: #ffffff !important;
+            border: none !important;
+            box-shadow: none !important;
+            overflow: visible !important;
+            width: 100% !important;
+          }
+
+          .requirement-card,
+          .risk-card,
+          .brief-document-section,
+          .checklist-item,
+          .questions-panel li,
+          .completion-score-card {
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
+
+          h1, h2, h3 {
+            break-after: avoid;
+            page-break-after: avoid;
+          }
+
+          * {
+            overflow-wrap: anywhere;
+          }
+        </style>
+      </head>
+
+      <body>
+        ${element.outerHTML}
+      </body>
+    </html>
+  `);
+
+  printWindow.document.close();
+
+  printWindow.onload = () => {
+    printWindow.focus();
+
+    setTimeout(() => {
+      printWindow.print();
+    }, 500);
+  };
+}
 
   function resetAnalysisState() {
     setAnalysis(null);
@@ -365,12 +800,15 @@ function App() {
     setNextChecklistId(0);
     setCopyStatus(null);
   }
-
   function applyAnalysisResult(result: AnalysisResponse) {
+    const filteredRequirements = getDisplayRequirements(
+      result.requirements
+    );
+
     setAnalysis(result);
-    setBrief(buildProjectBrief(result.requirements));
-    setChecklist(buildChecklist(result.requirements));
-    setNextChecklistId(result.requirements.length);
+    setBrief(buildProjectBrief(filteredRequirements));
+    setChecklist(buildChecklist(filteredRequirements));
+    setNextChecklistId(filteredRequirements.length);
   }
 
   async function copyText(text: string, label: string) {
@@ -448,8 +886,10 @@ function App() {
       });
 
       if (!response.ok) {
-        throw new Error(`The analysis request failed (${response.status}).`);
-      }
+  throw new Error(
+    "BriefReady is temporarily unable to analyze your request. Please try again in a moment."
+  );
+}
 
       const result: AnalysisResponse = await response.json();
       if (requestId === analysisRequestId.current) {
@@ -560,33 +1000,74 @@ function App() {
             </div>
           </aside>
         </section>
+{analysis && (
+  <section
+  ref={resultsRef}
+  className="results-section"
+  aria-live="polite"
+>
+    <div className="results-header">
+      <div>
+        <p className="section-kicker">02 / Analysis results</p>
+        <h2>Here’s what we found.</h2>
+      </div>
 
-        {analysis && (
-          <section className="results-section" aria-live="polite">
-            <div className="results-header">
-              <div>
-                <p className="section-kicker">02 / Analysis results</p>
-                <h2>Here’s what we found.</h2>
-              </div>
-              {analysis.analysis_source && (
-                <span className="source-badge">
-                  {analysis.analysis_source === "gemini" ? "Gemini analysis" : "Rule-based analysis"}
-                </span>
-              )}
-              {copyStatus && <span className="copy-status" role="status">{copyStatus}</span>}
-            </div>
+      {analysis.analysis_source && (
+        <span className="source-badge">
+          {analysis.analysis_source === "gemini"
+            ? "Gemini analysis"
+            : "Rule-based analysis"}
+        </span>
+      )}
 
+      {copyStatus && (
+        <span className="copy-status" role="status">
+          {copyStatus}
+        </span>
+      )}
+    </div>
+
+            
+<div className="completion-score-card">
+  <div>
+    <span className="completion-score-label">
+      REQUIREMENT COMPLETENESS
+    </span>
+    <strong>{completionScore}%</strong>
+    <p>
+      {confirmedCount} of {totalRequirementCount} requirements confirmed
+    </p>
+  </div>
+
+  <div
+    className="completion-score-track"
+    role="progressbar"
+    aria-label="Requirement completeness"
+    aria-valuenow={completionScore}
+    aria-valuemin={0}
+    aria-valuemax={100}
+  >
+    <span style={{ width: `${completionScore}%` }} />
+  </div>
+</div>
+<button
+  type="button"
+  className="export-pdf-button"
+  onClick={handleExportPDF}
+>
+  Export PDF
+</button>
             <RequestEvidencePanel
               request={analysis.original_request}
               selectedRequirement={
                 selectedRequirementIndex === null
                   ? null
-                  : analysis.requirements[selectedRequirementIndex] ?? null
+                  : displayRequirements[selectedRequirementIndex] ?? null
               }
               onClear={() => setSelectedRequirementIndex(null)}
             />
             <div className="requirements-grid">
-              {analysis.requirements.map((item, index) => (
+              {displayRequirements.map((item, index) => (
                 <RequirementCard
                   key={`${item.requirement}-${index}`}
                   item={item}
@@ -595,6 +1076,73 @@ function App() {
                 />
               ))}
             </div>
+            <section className="risk-panel">
+  <div className="risk-panel-header">
+    <div>
+      <p className="section-kicker">Project intelligence</p>
+      <h2>Project Readiness & Risk Analysis</h2>
+      <p>Understand what could delay or affect your project before work begins.</p>
+    </div>
+
+    <span className={`readiness-badge ${analysis.risk_analysis.readiness
+      .toLowerCase()
+      .replaceAll(" ", "-")}`}>
+      {analysis.risk_analysis.readiness}
+    </span>
+  </div>
+
+  <div className="risk-summary">
+    <div>
+      <span>Total identified risks</span>
+      <strong>{analysis.risk_analysis.total_risks}</strong>
+    </div>
+    <div>
+      <span>High impact</span>
+      <strong>
+        {analysis.risk_analysis.risks.filter((risk) => risk.impact === "High").length}
+      </strong>
+    </div>
+    <div>
+      <span>Medium impact</span>
+      <strong>
+        {analysis.risk_analysis.risks.filter((risk) => risk.impact === "Medium").length}
+      </strong>
+    </div>
+  </div>
+
+  {analysis.risk_analysis.risks.length === 0 ? (
+    <p className="no-risks-message">
+      No significant project risks identified from the current requirements.
+    </p>
+  ) : (
+    <div className="risk-list">
+      {analysis.risk_analysis.risks.map((risk, index) => (
+        <article className="risk-card" key={`${risk.requirement}-${index}`}>
+          <div className="risk-card-top">
+            <div>
+              <span className="risk-category">{risk.category}</span>
+              <h3>{risk.requirement}</h3>
+            </div>
+            <span className={`risk-impact ${risk.impact.toLowerCase()}`}>
+              {risk.impact} Impact
+            </span>
+          </div>
+
+          <p>{risk.reason}</p>
+
+          <div className="risk-status">
+            Requirement status: <strong>{risk.status}</strong>
+          </div>
+
+          <div className="risk-action">
+            <strong>Recommended action</strong>
+            <p>{risk.recommended_action}</p>
+          </div>
+        </article>
+      ))}
+    </div>
+  )}
+</section>
 
             {brief && (
               <ProjectBriefPanel
