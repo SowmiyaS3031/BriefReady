@@ -2,160 +2,259 @@
 
 **Turn unclear project requests into clear, actionable project briefs.**
 
-BriefReady is an AI-powered project requirement analysis web application that helps freelancers, clients, and small teams understand project requests before development begins.
+BriefReady is a project requirement analysis web application designed to help freelancers, clients, and development teams understand project requests before development begins.
 
-It analyzes a client's request and separates confirmed requirements, unclear details, and missing information. It then generates an editable project brief, deliverables checklist, and prioritized clarification questions.
+It transforms unstructured client requests into structured requirements, identifies missing information, highlights project risks, and generates an actionable project brief.
+
+The goal is simple: **Clarity before momentum.**
+
+---
 
 ## Problem Statement
 
-Clients often describe projects through informal messages without clearly specifying pages, features, deadlines, budgets, or expected outcomes.
+Project requirements are often communicated through informal messages without clearly defining features, scope, deadlines, budgets, or expected outcomes.
 
-This can lead to misunderstandings, scope creep, delays, and wasted effort.
+This can lead to:
+- Misunderstandings between clients and developers.
+- Unclear project scope.
+- Unexpected requirements.
+- Budget and scheduling risks.
+- Delays during development.
 
-BriefReady helps reduce these problems by turning unstructured project requests into organized and evidence-based requirements.
+BriefReady helps address these challenges by converting client requests into structured, evidence-based project information.
 
 ## Key Features
 
-- **Requirement Classification:** Separates Confirmed, Unclear, and Missing requirements.
-- **Evidence-Linked Analysis:** Connects extracted requirements to the original request.
-- **Ambiguity Detection:** Identifies vague descriptions that need clarification.
-- **Project Brief Generation:** Creates an editable brief from confirmed requirements.
-- **Deliverables Checklist:** Generates actionable tasks from confirmed scope.
-- **Clarification Questions:** Suggests prioritized questions for the client.
-- **AI Analysis:** Integrates the Gemini API for structured requirement analysis.
-- **Rule-Based Fallback:** Continues analysis when the AI service is unavailable.
-- **Copy Support:** Allows users to copy the generated brief, checklist, and questions.
+### 1. Requirement Analysis
+- Identifies project requirements from natural-language requests.
+- Classifies requirements as Confirmed, Unclear, or Missing.
+- Displays evidence from the original client request.
+- Detects ambiguous and incomplete information.
+
+### 2. Project Readiness & Risk Analysis
+- Evaluates project readiness.
+- Identifies potential project risks.
+- Classifies risks by impact level.
+- Provides recommended actions to reduce project uncertainty.
+
+### 3. Project Brief Generation
+- Generates a structured project overview.
+- Separates confirmed requirements from unresolved information.
+- Provides an editable project brief.
+- Helps establish a clearer project scope.
+
+### 4. Deliverables Checklist
+- Generates actionable tasks from confirmed requirements.
+- Allows users to track project deliverables.
+- Supports adding and managing checklist items.
+
+### 5. Clarification Questions
+- Generates relevant follow-up questions.
+- Prioritizes questions based on project importance.
+- Helps clients and developers resolve missing information.
+
+### 6. Export and Copy
+- Export project briefs as PDF.
+- Copy the generated project brief.
+- Copy deliverables checklists.
+- Copy clarification questions.
+
+### 7. Analysis Engine
+- Rule-based requirement extraction and classification.
+- Evidence validation.
+- Structured analysis support.
+- Gemini API integration with fallback handling.
+
+---
 
 ## Technology Stack
 
-### Frontend
-- React
-- TypeScript
-- Vite
-- CSS
+| Layer | Technologies |
+|---|---|
+| Frontend | React, TypeScript |
+| Build Tool | Vite |
+| Styling | CSS |
+| PDF Export | html2pdf.js |
+| Backend | Python, FastAPI |
+| Data Validation | Pydantic |
+| AI Integration | Google Gemini API |
+| Testing | Pytest |
 
-### Backend
-- Python
-- FastAPI
-- Pydantic
+---
 
-### AI Integration
-- Google Gemini API
-- Structured output validation
-- Rule-based fallback analysis
-
-### Testing
-- Pytest
-- Regression test suite (TC-01 to TC-31)
-
-## Project Structure
+## Project Architecture
 
 ```text
 BriefReady/
+│
 ├── backend/
 │   ├── tests/
+│   │   ├── test_analyzer.py
+│   │   ├── test_gemini_integration.py
+│   │   ├── test_structured_extraction.py
+│   │   └── test_risk_engine.py
+│   │
 │   ├── analyzer.py
 │   ├── evidence_validator.py
 │   ├── gemini_service.py
+│   ├── risk_engine.py
 │   ├── main.py
 │   ├── requirements.txt
 │   └── .env.example
+│
 ├── frontend/
 │   ├── src/
+│   │   ├── App.tsx
+│   │   └── styles.css
 │   ├── package.json
+│   ├── package-lock.json
 │   └── vite.config.ts
+│
 ├── .gitignore
 └── README.md
 ```
 
+---
+
 ## Getting Started
 
 ### Prerequisites
-- Python 3.11 or later (a compatible Python version)
-- Node.js and npm
-- Gemini API key (optional for rule-based fallback)
 
-### 1. Clone the repository
+- Python 3.11 or later
+- Node.js and npm
+- Git
+- Gemini API key (if using Gemini integration)
+
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/SowmiyaS3031/BriefReady.git
 cd BriefReady
 ```
 
-### 2. Configure the backend
+### 2. Set Up the Backend
+
+Create a virtual environment from the project root:
 
 ```bash
-cd backend
 python -m venv .venv
 ```
 
-Activate the virtual environment.
-
-Windows PowerShell:
+Activate it using Windows PowerShell:
 
 ```powershell
 .venv\Scripts\Activate.ps1
 ```
 
-Install dependencies:
+Install backend dependencies:
 
 ```bash
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 ```
 
-Create a `.env` file using `.env.example` as a reference and configure your Gemini API key using the variable names provided in that file.
+Configure environment variables:
+
+1. Navigate to the `backend` directory.
+2. Create a `.env` file using `.env.example` as a reference.
+3. Add the required Gemini API configuration if using Gemini integration.
 
 Start the backend:
 
-```bash
+```powershell
+cd backend
 python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-### 3. Start the frontend
+Backend runs at:
 
-Open another terminal:
+`http://127.0.0.1:8000`
+
+### 3. Set Up the Frontend
+
+Open a new terminal:
+
+```powershell
+cd D:\BriefReady\frontend
+```
+
+Install dependencies:
 
 ```bash
-cd frontend
 npm install
+```
+
+Start the development server:
+
+```bash
 npm run dev
 ```
 
 Open the local URL displayed by Vite, usually:
 
-http://localhost:5173
+`http://localhost:5173`
+
+### 4. Production Build
+
+From the frontend directory:
+
+```bash
+npm run build
+```
+
+This runs TypeScript checks and generates the production build inside the `dist` directory.
+
+---
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/` | Backend root endpoint |
-| GET | `/health` | Health check |
-| POST | `/analyze` | Analyze a project request |
+| GET | `/health` | Backend health check |
+| POST | `/analyze` | Analyze project requirements |
+
+---
 
 ## Testing
 
-Run backend tests from the backend directory:
+Run backend tests from the project root with the virtual environment activated:
 
 ```bash
-python -m pytest -q
+python -m pytest backend/tests -q
 ```
 
-The project includes a regression suite covering 31 representative project-request scenarios.
+The project also includes regression testing for representative project-request scenarios.
+
+### Latest Validation
+
+- Backend test suite: **590 passed, 89 skipped**
+- Frontend TypeScript build: Passed
+- Vite production build: Passed
+- Browser functionality: Tested
+- PDF export: Tested
+- Copy functionality: Tested
+
+*These results represent the current development validation, not a guarantee of future test runs.*
+
+---
 
 ## Privacy and Security
 
-- Gemini API credentials must be stored in the backend `.env` file.
-- Never commit API keys or other secrets.
-- The `.env` file is excluded through Git ignore rules.
-- Human review is required before treating generated requirements as final.
+- Store API credentials in the backend `.env` file.
+- Never expose API keys in frontend code.
+- Do not commit environment files containing secrets.
+- Review generated requirements before treating them as final project commitments.
+
+---
 
 ## Current Limitations
 
-- Gemini API availability depends on the configured API quota and service access.
-- When Gemini is unavailable, the application uses rule-based fallback analysis.
-- AI-generated requirements may need human review.
-- Deployment and user-testing status should be updated as those activities are completed.
+- Analysis quality depends on the clarity and completeness of the client request.
+- Gemini integration depends on API availability and configured access.
+- Rule-based analysis may not interpret every complex or context-dependent statement perfectly.
+- Generated briefs and recommendations should be reviewed by a human before being shared as final agreements.
+
+---
 
 ## Team Alpha Devs
 
@@ -164,4 +263,4 @@ The project includes a regression suite covering 31 representative project-reque
 
 ---
 
-**BriefReady – Clarity before momentum.**
+**BriefReady — Clarity before momentum.**
