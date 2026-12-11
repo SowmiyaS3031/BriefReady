@@ -290,7 +290,7 @@ function buildChecklist(requirements: Requirement[]): ChecklistItem[] {
 
 
 // Vite proxies this path to http://127.0.0.1:8000/analyze during development.
-const API_ENDPOINT = "/api/analyze";
+const API_ENDPOINT = "https://briefready-api-backend-66oo0pfu7-brief-ready3.vercel.app/analyze";
 
 function SparkleIcon() {
   return (
