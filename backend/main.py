@@ -9,6 +9,19 @@ from analyzer import Requirement, analyze_request, build_clarification_questions
 from risk_engine import analyze_project_risks
 app = FastAPI(title="BriefReady API")
 
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "https://briefready-vercel-m8xwo785e-brief-ready3.vercel.app"
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
+
+
 
 class AnalyzeRequest(BaseModel):
     """Input payload for the rule-based requirement analyzer."""
