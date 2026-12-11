@@ -1,28 +1,29 @@
-from fastapi import FastAPI
+
+from fastapi import FastAPI, Response
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from analyzer import Requirement, analyze_request, build_clarification_questions
+from analyzer import (
+    Requirement,
+    analyze_request,
+    build_clarification_questions,
+    classify_request,
+)
 from evidence_validator import validate_requirements
 from gemini_service import analyze_with_gemini
-
-from analyzer import Requirement, analyze_request, build_clarification_questions, classify_request
 from risk_engine import analyze_project_risks
-app = FastAPI(title="BriefReady API")
 
-from fastapi.middleware.cors import CORSMiddleware
+app = FastAPI(title="BriefReady API")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "https://briefready-vercel-m8xwo785e-brief-ready3.vercel.app"
+        "https://briefready-vercel.vercel.app",
     ],
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
-
-
-
 class AnalyzeRequest(BaseModel):
     """Input payload for the rule-based requirement analyzer."""
 
@@ -51,8 +52,6 @@ def read_root() -> dict[str, str]:
 def health_check() -> dict[str, str]:
     """Return the health status of the API."""
     return {"status": "healthy"}
-
-
 @app.post("/analyze")
 def analyze_requirements(payload: AnalyzeRequest) -> dict[str, object]:
     """Analyze requirements and generate project risk intelligence."""
