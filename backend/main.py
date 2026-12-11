@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, field_validator
 
@@ -24,6 +24,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
+
 class AnalyzeRequest(BaseModel):
     """Input payload for the rule-based requirement analyzer."""
 
