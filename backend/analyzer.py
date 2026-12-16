@@ -2,6 +2,34 @@
 
 from dataclasses import dataclass, replace
 import re
+def detect_request_language(request: str) -> str:
+    """Detect Tamil, Tanglish, or English project requests."""
+    tamil_chars = len(re.findall(r"[\u0B80-\u0BFF]", request))
+
+    if tamil_chars:
+        return "Tamil"
+    if re.search(r"[\u0900-\u097F]", request):
+        return "Hindi"
+    roman_hindi_words = (
+        "mujhe", "chahiye", "banana hai", "banao",
+        "karo", "karna hai", "website banani hai",
+        "kaise", "milega", "hai kya",
+    )
+
+    if any(word in request.lower() for word in roman_hindi_words):
+        return "Hindi"
+    tanglish_words = (
+        "venum", "venda", "pannanum", "pannu", "irukku",
+        "illa", "aagum", "kudunga", "epdi", "enna",
+        "website ah", "project ku", "seiyanum",
+    )
+
+    text = request.lower()
+
+    if any(word in text for word in tanglish_words):
+        return "Tanglish"
+
+    return "English"
 DATE_PATTERN = (
     r"\b(?:"
     r"\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|"
@@ -187,6 +215,136 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             facts.append(fact)
 
     for sentence in _sentences(request):
+                # Skip feature extraction for explicitly excluded requirements.
+        is_negative_sentence = bool(re.search(
+            r"\b(?:no|without|not needed|not required|don't need|do not need|"
+            r"doesn't need|does not need|exclude|excluding)\b",
+            sentence,
+            flags=re.IGNORECASE,
+        ))
+                # Extract explicit Tamil requirements.
+        tamil_features = {
+            "பொருட்கள் பட்டியல்": "Product catalogue",
+            "ஷாப்பிங் கார்ட்": "Shopping cart",
+            "செக்அவுட்": "Checkout",
+            "பேமெண்ட் வசதி": "Payment facility",
+            "பேமெண்ட் கேட்வே": "Payment gateway",
+            "பயனர் உள்நுழைவு": "User login",
+            "நிர்வாக டாஷ்போர்டு": "Admin dashboard",
+            "ஆர்டர் கண்காணிப்பு": "Order tracking",
+        }
+
+        for tamil_term, english_label in tamil_features.items():
+            if tamil_term in sentence:
+                add(_fact(
+                    "feature",
+                    f"Feature: {english_label}",
+                    english_label,
+                    tamil_term,
+                    sentence,
+                    status="Confirmed",
+                ))
+
+        if "தங்கம்" in sentence and "கிரீம்" in sentence:
+            add(_fact(
+                "design_constraint",
+                "Colour theme",
+                "Gold and cream colour theme",
+                "தங்கம் மற்றும் கிரீம் நிற தீம்",
+                sentence,
+                status="Confirmed",
+            ))
+                    # Extract explicit Hindi requirements.
+        hindi_features = {
+            "उत्पाद सूची": "Product catalogue",
+            "शॉपिंग कार्ट": "Shopping cart",
+            "चेकआउट": "Checkout",
+            "पेमेंट गेटवे": "Payment gateway",
+            "लॉगिन": "User login",
+            "एडमिन डैशबोर्ड": "Admin dashboard",
+            "ऑर्डर ट्रैकिंग": "Order tracking",
+        }
+
+        for hindi_term, english_label in hindi_features.items():
+            if hindi_term in sentence:
+                add(_fact(
+                    "feature",
+                    f"Feature: {english_label}",
+                    english_label,
+                    hindi_term,
+                    sentence,
+                    status="Confirmed",
+                ))
+
+        if "गोल्ड" in sentence and "क्रीम" in sentence:
+            add(_fact(
+                "design_constraint",
+                "Colour theme",
+                "Gold and cream colour theme",
+                "गोल्ड और क्रीम कलर थीम",
+                sentence,
+                status="Confirmed",
+            ))
+
+        # Extract explicit Tanglish requirements.
+        tanglish_features = {
+            "product catalogue": "Product catalogue",
+            "shopping cart": "Shopping cart",
+            "checkout": "Checkout",
+            "payment gateway": "Payment gateway",
+            "user login": "User login",
+            "admin dashboard": "Admin dashboard",
+            "order tracking": "Order tracking",
+        }
+
+        for term, english_label in tanglish_features.items():
+          if (
+        not is_negative_sentence
+        and re.search(rf"\b{re.escape(term)}\b", sentence, re.IGNORECASE)
+    ):
+                add(_fact(
+                    "feature",
+                    f"Feature: {english_label}",
+                    english_label,
+                    term,
+                    sentence,
+                    status="Confirmed",
+                ))
+                # Preserve explicit English feature terms in multilingual requests.
+        multilingual_features = (
+            "shopping cart",
+            "product catalogue",
+            "product catalog",
+            "checkout",
+            "payment gateway",
+            "user login",
+            "admin dashboard",
+            "order tracking",
+        )
+
+        for feature in multilingual_features:
+            match = re.search(
+                rf"\b{re.escape(feature)}\b",
+                sentence,
+                flags=re.IGNORECASE,
+            )
+
+            if match:
+                if re.search(
+                    rf"\b(?:no|not|without|exclude|excluding|don't need|do not need)\s+(?:any\s+)?(?:the\s+)?{re.escape(feature)}\b",
+                    sentence,
+                    flags=re.IGNORECASE,
+                ):
+                    continue
+                evidence = match.group(0)
+                add(_fact(
+                    "feature",
+                    f"Feature: {evidence}",
+                    evidence,
+                    evidence,
+                    sentence,
+                    status="Confirmed",
+                ))
         page_list_match = None
 
         if (
@@ -300,13 +458,19 @@ def _extract_explicit_facts(request: str) -> list[ExtractedFact]:
             sentence,
             flags=re.IGNORECASE,
         )
+        if broad_deliverable_match:
+            if re.search(
+                r"\b(?:shopping cart|product catalogue|product catalog|checkout|payment gateway|user login|admin dashboard|order tracking)\b",
+                sentence,
+                flags=re.IGNORECASE,
+            ):
+                broad_deliverable_match = None
 
         if broad_deliverable_match:
             evidence = _clean_fact_text(
                 broad_deliverable_match.group("deliverable")
             )
             first_word = evidence.casefold().split()[0]
-
             if (
                 first_word not in {
                     "and", "the", "a", "an", "it",
@@ -1625,6 +1789,47 @@ def _append_signal_gated_missing(
 
 QUESTION_TEMPLATES = {"Budget": "What budget should the {label} stay within?", "Deadline": "What deadline or launch date should the {label} meet?", "Target audience": "Who is the primary audience for the {label}?","Content owner": "Who will provide and approve the website text?"}
 
+QUESTION_TEMPLATES_MULTILINGUAL = {
+    "Tamil": {
+        "Budget": "இந்த திட்டத்திற்கான பட்ஜெட் எவ்வளவு?",
+        "Deadline": "இந்த திட்டத்தை எப்போது முடிக்க வேண்டும்?",
+        "Target audience": "இந்த திட்டத்தின் முக்கிய இலக்கு பயனர்கள் யார்?",
+        "Content owner": "Website content-ஐ யார் வழங்கி ஒப்புதல் அளிப்பார்கள்?",
+        "Business type": "இந்த website எந்த வகையான business அல்லது நிறுவனத்திற்காக உருவாக்கப்படுகிறது?",
+"Website type/pages": "இந்த website-ல் எந்தெந்த pages இருக்க வேண்டும்?",
+"Core features": "இந்த website-ல் என்னென்ன முக்கிய வசதிகள் தேவை?",
+"Responsive behavior": "இந்த website mobile, tablet, desktop-ல் சரியாக செயல்பட வேண்டுமா?",
+"Hosting/domain": "Website-க்கான domain மற்றும் hosting ஏற்கனவே உள்ளதா?",
+"Content": "Website-க்கான text, images மற்றும் content-ஐ யார் வழங்குவார்கள்?",
+    },
+    "Hindi": {
+        "Budget": "इस प्रोजेक्ट का बजट कितना होना चाहिए?",
+        "Deadline": "इस प्रोजेक्ट की समय सीमा क्या है?",
+        "Target audience": "इस प्रोजेक्ट के मुख्य उपयोगकर्ता कौन हैं?",
+        "Content owner": "Website content कौन देगा और approve करेगा?",
+        "Business type": "यह website किस प्रकार के business या organization के लिए बनाई जा रही है?",
+"Website type/pages": "इस website में कौन-कौन से pages होने चाहिए?",
+"Core features": "इस website में कौन-कौन सी मुख्य सुविधाएँ चाहिए?",
+"Responsive behavior": "क्या website mobile, tablet और desktop पर सही से काम करनी चाहिए?",
+"Hosting/domain": "क्या website के लिए domain और hosting पहले से उपलब्ध हैं?",
+"Content": "Website के text, images और content कौन उपलब्ध कराएगा?",
+    },
+    "Tanglish": {
+        "Budget": "Indha project-ku budget evlo?",
+        "Deadline": "Indha project eppo complete aaganum?",
+        "Target audience": "Indha project-oda main users yaaru?",
+        "Content owner": "Website content yaar provide panni approve pannuvaanga?",
+        "Business type": "Indha website endha business illa organization-kaga create pannapadudhu?",
+"Website type/pages": "Indha website-la endha endha pages irukkanum?",
+"Core features": "Indha website-la enna enna main features venum?",
+"Responsive behavior": "Website mobile, tablet, desktop-la correct-ah work aaganuma?",
+"Hosting/domain": "Website-ku domain and hosting already irukka?",
+"Content": "Website text, images and content yaar provide pannuvaanga?",
+    },
+
+}
+
+
 
 
 def build_clarification_questions(
@@ -1747,12 +1952,19 @@ def build_clarification_questions(
             if explicit_features:
                 continue
 
-        template = QUESTION_TEMPLATES.get(
-            item.requirement,
-            f"What details are needed for the {context.label}'s {item.requirement.lower()}?"
-        )
+       
+        language = detect_request_language(request)
 
-        question = template.format(label=context.label)
+        language_templates = QUESTION_TEMPLATES_MULTILINGUAL.get(language, {})
+
+        if item.requirement in language_templates:
+            question = language_templates[item.requirement]
+        else:
+            template = QUESTION_TEMPLATES.get(
+                item.requirement,
+                f"What details are needed for the {context.label}'s {item.requirement.lower()}?"
+            )
+            question = template.format(label=context.label)
 
         if question not in questions:
             questions.append(question)

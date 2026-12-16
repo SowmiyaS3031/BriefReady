@@ -4,7 +4,7 @@
 from dataclasses import dataclass
 
 from analyzer import ProjectContext, Requirement
-
+from gemini_service import predict_risks_with_gemini
 
 @dataclass(frozen=True)
 class RiskRule:
@@ -61,6 +61,31 @@ RISK_RULES = (
         reason="Required third-party integrations are not clearly established.",
         recommended_action="Confirm the external services and integration requirements.",
     ),
+    
+   
+    RiskRule(
+        requirement_names=("Development team size", "Team size", "Team members"),
+        category="Resource Risk",
+        impact="Medium",
+        reason="The project team size and resource availability are unclear.",
+        recommended_action="Confirm team size, responsibilities and required technical skills.",
+    ),
+   
+
+    RiskRule(
+        requirement_names=(
+            "Technology stack",
+            "Technical architecture",
+            "Security requirements",
+            "Payment gateway integrations",
+            "Platform requirements",
+        ),
+        category="Technical Risk",
+        impact="High",
+        reason="Important technical architecture or implementation details are unclear.",
+        recommended_action="Confirm the technology stack, architecture, security requirements and required integrations before development.",
+    ),
+
 )
 
 
@@ -71,24 +96,32 @@ def detect_risks(
     """Identify risks from unresolved, relevant project requirements."""
 
     requirement_map = {
-        item.requirement.casefold(): item
+        item.requirement.casefold().strip(): item
         for item in requirements
     }
 
     risks: list[dict[str, str]] = []
 
     for rule in RISK_RULES:
-        if rule.project_types and context.project_type not in rule.project_types:
+        if (
+            rule.project_types
+            and context.project_type not in rule.project_types
+        ):
             continue
 
-        matching_requirement = next(
-            (
-                requirement_map[name.casefold()]
-                for name in rule.requirement_names
-                if name.casefold() in requirement_map
-            ),
-            None,
-        )
+        matching_requirement = None
+
+        for name in rule.requirement_names:
+            for requirement_name, item in requirement_map.items():
+                if (
+                    name.casefold() in requirement_name
+                    or requirement_name in name.casefold()
+                ):
+                    matching_requirement = item
+                    break
+
+            if matching_requirement is not None:
+                break
 
         if matching_requirement is None:
             continue
@@ -108,7 +141,6 @@ def detect_risks(
         )
 
     return risks
-
 
 def calculate_readiness(
     requirements: list[Requirement],
@@ -134,14 +166,51 @@ def calculate_readiness(
 def analyze_project_risks(
     requirements: list[Requirement],
     context: ProjectContext,
+    original_request: str = "",
 ) -> dict[str, object]:
-    """Generate project readiness and risk intelligence."""
+    """Generate AI-powered project readiness and risk intelligence."""
 
-    risks = detect_risks(requirements, context)
+    # Keep the existing rule-based engine as a reliable fallback.
+    fallback_risks = detect_risks(requirements, context)
+
+    ai_result = None
+
+    if original_request:
+        requirement_data = [
+            {
+                "requirement": item.requirement,
+                "status": item.status,
+                "evidence": getattr(item, "evidence", None),
+            }
+            for item in requirements
+        ]
+
+        ai_result = predict_risks_with_gemini(
+            original_request,
+            requirement_data,
+        )
+
+    if ai_result is not None:
+        risks = [
+            risk.model_dump()
+            for risk in ai_result.risks
+        ]
+    else:
+        risks = [
+            {
+                **risk,
+                "potential_impact": risk["reason"],
+            }
+            for risk in fallback_risks
+        ]
+
     readiness = calculate_readiness(requirements, risks)
 
     return {
         "readiness": readiness,
         "total_risks": len(risks),
         "risks": risks,
+        "prediction_source": (
+            "Gemini AI" if ai_result is not None else "Rule-based fallback"
+        ),
     }

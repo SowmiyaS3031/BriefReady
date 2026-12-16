@@ -9,9 +9,12 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "html2pdf.js": "^0.14.0",
+    "i18next": "^27.2.12",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "react-i18next": "^18.0.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.8",

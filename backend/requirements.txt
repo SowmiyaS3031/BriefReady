@@ -3,3 +3,4 @@ uvicorn
 pydantic
 google-genai>=3.7.0
 python-dotenv>=1.2.4
+supabase>=2.34.1
