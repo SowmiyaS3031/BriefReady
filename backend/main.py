@@ -35,6 +35,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "https://briefready-vercel.vercel.app",
+         "https://briefready-vercel-j5jz0l36d-brief-ready3.vercel.app",
     ],
     allow_credentials=False,
    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
