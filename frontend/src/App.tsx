@@ -692,8 +692,8 @@ function App() {
     const [session, setSession] = useState<import("@supabase/supabase-js").Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
-  const [authEmail, setAuthEmail] = useState("");
-  const [authPassword, setAuthPassword] = useState("");
+const [authEmail, setAuthEmail] = useState("demo@briefready.app");
+const [authPassword, setAuthPassword] = useState("BriefReady@Demo123");
   const [authError, setAuthError] = useState("");
   const [authMessage, setAuthMessage] = useState("");
   const [isAuthenticating, setIsAuthenticating] = useState(false);
